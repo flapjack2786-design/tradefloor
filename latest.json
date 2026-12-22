@@ -1,0 +1,81 @@
+{
+ "version": "2.0.1",
+ "engine": 45,
+ "notes": [
+  "Automatic updates are on from the start"
+ ],
+ "files": {
+  "assets/icon.icns": {
+   "sha256": "a640b0fd4b05b80730dbd70971130e5b182ca2992e99d9087f9344863ef05e7a",
+   "size": 107100
+  },
+  "assets/icon.ico": {
+   "sha256": "21f2c1f626c61bbae7a15f94a916734b14475d0fe578d653d37e818aab665061",
+   "size": 28482
+  },
+  "assets/icon.png": {
+   "sha256": "c7314b71ae503540de4e15a65d88026e90bddb1a64ad2b093083f99d001f6b70",
+   "size": 21916
+  },
+  "boot.js": {
+   "sha256": "ad3cd7a0d1f74013da12967e8a6d5885682097206df6922f81841e2672f794ff",
+   "size": 1444
+  },
+  "lib/api.js": {
+   "sha256": "85c84a8bad2bf4e5c4e1506f8bf7d411f7bc7113e452266befe8060bd4fe4f45",
+   "size": 6247
+  },
+  "lib/core.js": {
+   "sha256": "ac910e3ecc9f5d1976144b3e8b7f9eac772431c0155f8028b84985fe678683c0",
+   "size": 15331
+  },
+  "lib/login.js": {
+   "sha256": "809a0591b0b955cc99a8e30078b16570dd355314dc32dd77328134fe3652658f",
+   "size": 1555
+  },
+  "lib/store.js": {
+   "sha256": "5f589add180e657b82b3a58791d55bc503ad27f39f934e809db517d14a1b98bd",
+   "size": 880
+  },
+  "lib/updates.js": {
+   "sha256": "dcb4684cd0108f347360fe5b9ffe096c0c7a96452bab3a1e42e8dd1b1ab06784",
+   "size": 4660
+  },
+  "main.js": {
+   "sha256": "7d4329b2faef28a532eb47b1819408e43bb9b5b053725cfd77574b8a9cfcd1fc",
+   "size": 29355
+  },
+  "package.json": {
+   "sha256": "6de4ab3f74b644d194e27091360aa19b6a34ea82d7bb788965f2e24e7683ce37",
+   "size": 168
+  },
+  "preload.js": {
+   "sha256": "27f92f07533129bdb04444fb0b0835e79e7463b8a3961974a5e8ebcac81216e8",
+   "size": 206
+  },
+  "ui/ARCHIVO-LICENSE.txt": {
+   "sha256": "c3c8402eec0e31dc9a76851235b1c02a0bb821488b2db8e35bcc2ab60ca8fc2b",
+   "size": 4503
+  },
+  "ui/archivo.woff2": {
+   "sha256": "e3a28eade21a900c7155a247757f4b2834c07bb7ef07ad7efa55cebaac1e8f5e",
+   "size": 90104
+  },
+  "ui/floor.js": {
+   "sha256": "d104ed12f8d5962950d2ce49487edee6570d19d76cc7b708c5ed94bdca8057da",
+   "size": 3994
+  },
+  "ui/index.html": {
+   "sha256": "93230474aa644fb99ba9bf58cc9889c3458aaef826d3187af62eff17c52d5bc9",
+   "size": 1149
+  },
+  "ui/style.css": {
+   "sha256": "31edfd5035f40df58afa3a1e490dd275526cf23b56722321a9aa6edbf6291da1",
+   "size": 19930
+  },
+  "ui/ui.js": {
+   "sha256": "c133e696d513be71c45f3141541f2bc19135fc30374a17b02472fbd8f8225e00",
+   "size": 60479
+  }
+ }
+}
