@@ -1,15 +1,15 @@
 'use strict';
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), { writeSafe, moveSafe } = require('./files.js');
 const VER = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, FILE = /^(?:[A-Za-z0-9_-]+\/){0,4}[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/, REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/;
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const read = dir => { try { const s = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')); return { bad: {}, tries: {}, ...s }; } catch { return { bad: {}, tries: {} }; } };
-const write = (dir, s) => { fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, 'state.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(s)); fs.renameSync(f + '.tmp', f); };
+const write = (dir, s) => { fs.mkdirSync(dir, { recursive: true }); writeSafe(path.join(dir, 'state.json'), JSON.stringify(s)); };
 function check(m) {
   if (!m || typeof m !== 'object' || !VER.test(m.version) || !m.files || typeof m.files !== 'object') throw new Error('The update list is not valid.');
   const k = Object.keys(m.files); if (!k.length || k.length > 300) throw new Error('The update list is not valid.'); let n = 0;
   for (const f of k) { const x = m.files[f]; if (!FILE.test(f) || !/^[0-9a-f]{64}$/.test(x?.sha256) || !(x.size >= 0)) throw new Error('The update lists a file that is not allowed.'); n += x.size; }
-  if (n > 40e6) throw new Error('The update is too big.'); for (const f of ['main.js', 'package.json', 'preload.js', 'ui/index.html']) if (!m.files[f]) throw new Error('The update is missing ' + f + '.'); return m;
+  if (n > 60e6) throw new Error('The update is too big.'); for (const f of ['main.js', 'package.json', 'preload.js', 'ui/index.html']) if (!m.files[f]) throw new Error('The update is missing ' + f + '.'); return m;
 }
 function intact(d) { try { const m = check(JSON.parse(fs.readFileSync(path.join(d, 'manifest.json'), 'utf8'))); for (const f in m.files) if (sha(fs.readFileSync(path.join(d, f))) !== m.files[f].sha256) return false; return m; } catch { return false; } }
 function choose(dir, own) {
@@ -32,6 +32,6 @@ async function fetchUpdate({ repo, dir, running, runningDir, engine, get }) {
   for (const f in m.files) { let b = null; try { b = fs.readFileSync(path.join(runningDir, f)); if (sha(b) !== m.files[f].sha256) b = null; } catch { b = null; }
     if (!b) { b = await get(base + 'app/' + f + '?v=' + m.version); if (b.length !== m.files[f].size || sha(b) !== m.files[f].sha256) throw new Error('A file did not match its check, so nothing was changed.'); }
     const o = path.join(tmp, f); fs.mkdirSync(path.dirname(o), { recursive: true }); fs.writeFileSync(o, b); }
-  fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(m)); fs.renameSync(tmp, to); return { state: 'ready', version: m.version, notes: m.notes };
+  fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(m)); await moveSafe(tmp, to); return { state: 'ready', version: m.version, notes: m.notes };
 }
 module.exports = { newer, check, choose, drop, seen, good, intact, fetchUpdate, sha, REPO, FILE };

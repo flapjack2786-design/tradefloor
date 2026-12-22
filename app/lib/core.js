@@ -175,8 +175,10 @@
     return { id: d.tradeId || d.id, created: d.created || null, expires: d.expiration || null, status: status || d.status, partner: { id: b.uid, name: b.name, display: b.display }, give: { items: a.items, robux: a.robux }, get: { items: b.items, robux: b.robux } };
   }
 
+  /* A trade where one side is worth next to nothing is a gift, a sale or a move between accounts, not a trade to learn from. */
+  const oneSided = x => Math.min(x.gave, x.got) < .15 * Math.max(x.gave, x.got), counts = x => x.count ?? !oneSided(x);
   function ledgerStats(rows, since) {
-    const r = rows.filter(x => !since || x.ts >= since), s = { n: r.length, wins: 0, losses: 0, net: 0, gave: 0, got: 0, approx: 0, best: null, worst: null };
+    const r = rows.filter(x => (!since || x.ts >= since) && counts(x)), s = { n: r.length, wins: 0, losses: 0, net: 0, gave: 0, got: 0, approx: 0, best: null, worst: null };
     for (const x of r) { const d = x.got - x.gave; s.net += d; s.gave += x.gave; s.got += x.got; if (d > 0) s.wins++; if (d < 0) s.losses++; if (x.approx) s.approx++; if (!s.best || d > s.best.d) s.best = { d, x }; if (!s.worst || d < s.worst.d) s.worst = { d, x }; }
     s.rate = r.length ? s.wins / r.length * 100 : 0; s.pct = s.gave ? s.net / s.gave * 100 : 0; return s;
   }
@@ -193,5 +195,5 @@
       if (s >= 0) r.push([s, -i.base, i]); }
     return r.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, limit || 20).map(x => x[2]);
   }
-  return { MAX_SIDE, FEE, DEMAND, TREND, TAGS, DEFAULTS, parseItems, resolveId, worth, side, evaluate, pool, buildIndex, combos, findGive, findGet, parseAd, matchAd, deal, normTrade, ledgerStats, valueChanges, search, pct };
+  return { MAX_SIDE, FEE, DEMAND, TREND, TAGS, DEFAULTS, parseItems, resolveId, worth, side, evaluate, pool, buildIndex, combos, findGive, findGet, parseAd, matchAd, deal, normTrade, ledgerStats, oneSided, counts, valueChanges, search, pct };
 });
