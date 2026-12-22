@@ -1,7 +1,7 @@
 {
   "name": "tradefloor",
   "productName": "Tradefloor",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "description": "Roblox limiteds trading desk",
   "main": "boot.js",
   "private": true
