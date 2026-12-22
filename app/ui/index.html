@@ -1,11 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tradefloor</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.rbxcdn.com; font-src 'self'">
 <link rel="stylesheet" href="style.css"></head><body>
-<canvas id="floor" aria-hidden="true"></canvas>
-<nav id="nav" aria-label="Main"></nav>
-<div id="work"><header id="top"></header><main id="view" tabindex="-1"></main><footer id="live" aria-label="Live status"></footer></div>
-<aside id="insp" class="pane" aria-label="Details"></aside>
+<header id="top"></header>
+<div id="body"><div id="deck"><section id="feedc" aria-label="Feed"><div id="ftabs"></div><div id="feed" role="listbox" aria-label="Feed"></div><footer id="live"></footer></section>
+<div id="core"><section id="stage" aria-label="The trade"><canvas id="pool" aria-hidden="true"></canvas><div id="masses"></div><div id="drop" hidden></div><div id="say" aria-live="polite"></div><div id="who"></div></section><div id="acts"></div>
+<section id="scrub" aria-label="Every possible trade"></section>
+<div id="hands"><section class="hand" id="handg"></section><section class="hand" id="handr"></section></div></div></div>
+<main id="view" tabindex="-1" hidden></main></div>
 <aside id="dock" hidden aria-label="Roblox page"><div id="dockbar"></div><div id="dockhole"></div></aside>
-<div id="palette" hidden role="dialog" aria-label="Jump to anything"><div class="pal"><input id="palq" placeholder="cf for bh + plbh" autocomplete="off" spellcheck="false" aria-label="Search"><div id="pallist" role="listbox"></div></div></div>
+<aside id="insp" hidden aria-label="Item details"></aside><div id="cap" hidden></div>
+<div id="palette" hidden role="dialog" aria-label="Command line"><div class="pal"><input id="palq" placeholder="cf for bh + plbh" autocomplete="off" spellcheck="false" aria-label="Item, player, page or trade"><div id="pallist" role="listbox"></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="../lib/core.js"></script><script src="floor.js"></script><script src="ui.js"></script></body></html>
+<script src="guard.js"></script><script src="../lib/core.js"></script><script src="pool.js"></script><script src="ui.js"></script></body></html>
