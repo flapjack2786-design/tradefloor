@@ -1,8 +1,12 @@
 {
- "version": "2.0.1",
+ "version": "3.0.0",
  "engine": 45,
  "notes": [
-  "Automatic updates are on from the start"
+  "One-screen deck: feed, balance and items together",
+  "Drag items onto the balance",
+  "Live suggestions with a gain slider",
+  "Zoomable market map",
+  "Type trades like cf for bh + plbh"
  ],
  "files": {
   "assets/icon.icns": {
@@ -30,8 +34,8 @@
    "size": 15331
   },
   "lib/login.js": {
-   "sha256": "809a0591b0b955cc99a8e30078b16570dd355314dc32dd77328134fe3652658f",
-   "size": 1555
+   "sha256": "9dd08e69eb419af8ee8d97b574b35f63525aaeb07c90e7776f10ff92eb7ad887",
+   "size": 1593
   },
   "lib/store.js": {
    "sha256": "5f589add180e657b82b3a58791d55bc503ad27f39f934e809db517d14a1b98bd",
@@ -42,11 +46,11 @@
    "size": 4660
   },
   "main.js": {
-   "sha256": "7d4329b2faef28a532eb47b1819408e43bb9b5b053725cfd77574b8a9cfcd1fc",
-   "size": 29355
+   "sha256": "ee895ac12c787f3a127c3493bdbb3c8ec8c510e13a76111e2f94b65bb8610519",
+   "size": 29654
   },
   "package.json": {
-   "sha256": "6de4ab3f74b644d194e27091360aa19b6a34ea82d7bb788965f2e24e7683ce37",
+   "sha256": "72f47211c8d82a980c8cd02d5bd5132eda090bc212e24bd6c51e7d81c248e165",
    "size": 168
   },
   "preload.js": {
@@ -62,20 +66,20 @@
    "size": 90104
   },
   "ui/floor.js": {
-   "sha256": "d104ed12f8d5962950d2ce49487edee6570d19d76cc7b708c5ed94bdca8057da",
-   "size": 3994
+   "sha256": "92f4fa12c64a0534ad7d758bb307fbb1e2945e4911167b61b7ad697fbcfa7d1c",
+   "size": 4286
   },
   "ui/index.html": {
-   "sha256": "93230474aa644fb99ba9bf58cc9889c3458aaef826d3187af62eff17c52d5bc9",
-   "size": 1149
+   "sha256": "fb93184fdc2ed4f3c81068e7e230de4355b509d327163c036e84a48b9adda1c9",
+   "size": 1130
   },
   "ui/style.css": {
-   "sha256": "31edfd5035f40df58afa3a1e490dd275526cf23b56722321a9aa6edbf6291da1",
-   "size": 19930
+   "sha256": "54471a1f65ee73e4ff6e079b8e65a3bbe2f5cb9e2699035b1a069f50ff9d9e04",
+   "size": 24799
   },
   "ui/ui.js": {
-   "sha256": "c133e696d513be71c45f3141541f2bc19135fc30374a17b02472fbd8f8225e00",
-   "size": 60479
+   "sha256": "7b1e7d470db1047dda5d86ed5dd60efd08312d926d539ab2229441c6d1c35c73",
+   "size": 74149
   }
  }
 }
