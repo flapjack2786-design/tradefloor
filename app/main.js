@@ -6,11 +6,21 @@ const Core = require('./lib/core.js'), makeApi = require('./lib/api.js'), makeSt
 if (process.platform === 'win32') app.setAppUserModelId(process.execPath);
 const VERSION = require('./package.json').version, Boot = globalThis.__tfBoot, Up = require('./lib/updates.js');
 
+/* ---------- nothing may take the app down, and nothing is hidden: problems go in a log you can read in Settings ---------- */
+const problems = []; const NET = /net::|ERR_|ECONN|ENOTFOUND|ETIMEDOUT|EPIPE|abort|terminated|socket/i;
+function report(where, e) {
+  const text = String(e?.stack || e).slice(0, 1200); if (NET.test(String(e?.message || e))) return; const same = problems.find(p => p.where === where && p.text === text); if (same) same.n++; else { problems.unshift({ at: Date.now(), where, text, n: 1, v: VERSION }); problems.length = Math.min(problems.length, 60); }
+  try { store?.set('problems', problems); } catch {} emit('problems', problems);
+}
+if (Boot?.fail) { process.off('uncaughtException', Boot.fail); process.off('unhandledRejection', Boot.fail); }
+process.on('uncaughtException', e => report('App', e)); process.on('unhandledRejection', e => report('App (background)', e));
+const alive = () => win && !win.isDestroyed(), paneAlive = () => pane && pane.webContents && !pane.webContents.isDestroyed();
+const every = (ms, f) => setInterval(() => { if (!quitting && alive()) try { f(); } catch (e) { report('Timer', e); } }, ms);
 let login, win, pane, paneOn = false, store, api, rbx, db = { items: {}, alias: {} }, me = null, quitting = false, pick = null;
 const S = { itemsAt: 0, adsAt: 0, inv: null, trades: {}, ads: new Map(), hits: [], adStats: { seen: 0, last: 0 } };
 const DEF = { ...Core.DEFAULTS, radar: true, notify: true, notifyTrades: true, notifyAds: true, notifyValues: true, adMinPct: 3, adMinValue: 0, username: '', userId: null, effects: 'full', updateRepo: 'flapjack2786-design/tradefloor', autoUpdate: true, hotkey: 'CommandOrControl+Shift+Y' };
 const cfg = () => { const s = store.get('settings', {}); return { ...DEF, ...s, demandAdj: { ...DEF.demandAdj, ...s.demandAdj }, trendAdj: { ...DEF.trendAdj, ...s.trendAdj }, ranges: { ...DEF.ranges, ...s.ranges } }; };
-const emit = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, d); };
+const emit = (ch, d) => { try { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('ev', ch, d); } catch {} };
 const myId = () => me?.id || cfg().userId || null;
 const locked = () => store.get('locked', {}), watch = () => store.get('watch', {});
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -20,7 +30,7 @@ function notify(title, body, go) {
   const n = new Notification({ title, body, icon: path.join(__dirname, 'assets', 'icon.png') });
   n.on('click', () => { show(); emit('go', go); }); n.show();
 }
-function show() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+function show() { if (!alive()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
 
 /* ---------- live data ---------- */
 async function loadItems() {
@@ -150,23 +160,23 @@ function makePane() {
   if (pane) return; pane = new WebContentsView({ webPreferences: { session: rbx, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } }); const w = pane.webContents;
   w.setWindowOpenHandler(({ url }) => { if (okHost(url)) w.loadURL(url); else if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   w.on('will-navigate', (e, url) => { if (!okHost(url)) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
-  const nav = () => emit('pane', { open: paneOn, url: w.getURL(), loading: w.isLoading() });
+  const nav = () => paneAlive() && emit('pane', { open: paneOn, url: w.getURL(), loading: w.isLoading() });
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) w.on(ev, nav);
   w.on('did-navigate', (_, u) => { if (/roblox\.com\/(home|discover)/.test(u) || (!me && /roblox\.com/.test(u) && !/login/.test(u))) setTimeout(afterLogin, 900); });
   w.on('did-stop-loading', mark); w.on('did-fail-load', (_, code, d, u, main) => { if (main && code !== -3) emit('pane', { open: paneOn, url: u, error: "This page didn't load. Check your internet, then reload." }); });
 }
 /* Outlines the items you planned on Roblox's own trade page. It only draws; it never clicks. */
 function mark() {
-  if (!pane || !pick || !/^https:\/\/www\.roblox\.com\//.test(pane.webContents.getURL())) return;
+  if (!paneAlive() || !pick || !/^https:\/\/www\.roblox\.com\//.test(pane.webContents.getURL())) return;
   const sel = pick.ids.map(i => db.items[i]).filter(Boolean).flatMap(i => [`a[href*="/catalog/${i.id}/"]`, `a[href$="/catalog/${i.id}"]`, ...(i.bundleId ? [`a[href*="/bundles/${i.bundleId}"]`] : [])]), who = pick.user ? `.trade-row a[href*="/users/${+pick.user}/"]` : '';
-  pane.webContents.executeJavaScriptInIsolatedWorld(991, [{ code: `(()=>{const S=${JSON.stringify(sel.join(','))},U=${JSON.stringify(who)};let st=document.getElementById('tf-mark');if(!st){st=document.createElement('style');st.id='tf-mark';st.textContent='.tf-mark{outline:3px solid #8FA8FF!important;outline-offset:2px;border-radius:6px}';document.head.append(st)}const go=()=>{document.querySelectorAll('.tf-mark').forEach(e=>e.classList.remove('tf-mark'));if(S)document.querySelectorAll(S).forEach(a=>(a.closest('li,.trade-item-card,.item-card,.item-card-container')||a).classList.add('tf-mark'));if(U)document.querySelectorAll(U).forEach(a=>a.closest('.trade-row').classList.add('tf-mark'))};clearInterval(window.__tf);window.__tf=setInterval(go,700);go()})()` }]).catch(() => {});
+  pane.webContents.executeJavaScriptInIsolatedWorld(991, [{ code: `(()=>{const S=${JSON.stringify(sel.join(','))},U=${JSON.stringify(who)};let st=document.getElementById('tf-mark');if(!st){st=document.createElement('style');st.id='tf-mark';st.textContent='.tf-mark{outline:3px solid #F2C14E!important;outline-offset:2px;border-radius:6px}';document.head.append(st)}const go=()=>{document.querySelectorAll('.tf-mark').forEach(e=>e.classList.remove('tf-mark'));if(S)document.querySelectorAll(S).forEach(a=>(a.closest('li,.trade-item-card,.item-card,.item-card-container')||a).classList.add('tf-mark'));if(U)document.querySelectorAll(U).forEach(a=>a.closest('.trade-row').classList.add('tf-mark'))};clearInterval(window.__tf);window.__tf=setInterval(go,700);go()})()` }]).catch(() => {});
 }
 async function afterLogin() { const was = me?.id; await checkMe().catch(() => {}); if (me && me.id !== was) { const s = store.get('settings', {}); store.set('settings', { ...s, userId: me.id, username: me.name }); S.trades = {}; seenIn = null; emit('settings', cfg()); await loadInventory(me.id, true).then(rematch).catch(e => emit('toast', e.message)); run('trades'); run('done'); } }
 function openPane(url, p) {
   if (!okHost(url)) throw new Error('That page is not on Roblox or Rolimon\'s.'); makePane(); pick = p || null;
   if (!paneOn) { win.contentView.addChildView(pane); paneOn = true; } pane.webContents.loadURL(url).catch(() => {}); emit('pane', { open: true, url, loading: true });
 }
-function closePane() { if (paneOn) { win.contentView.removeChildView(pane); paneOn = false; pick = null; } emit('pane', { open: false }); }
+function closePane() { if (paneOn && alive()) { win.contentView.removeChildView(pane); paneOn = false; pick = null; if (paneAlive()) pane.webContents.loadURL('about:blank').catch(() => {}); } emit('pane', { open: false }); }
 
 /* ---------- updates: download quietly, swap in when you are not using the app ---------- */
 let upd = { state: 'idle' };
@@ -181,8 +191,10 @@ function checkUpdate(manual) {
   const c = cfg(); if (!c.updateRepo) return Promise.resolve(setUpd({ state: 'off' })); if (!c.autoUpdate && !manual) return Promise.resolve(upd); if (checking) return checking; if (upd.state !== 'ready') setUpd({ state: 'checking' });
   return checking = Up.fetchUpdate({ repo: c.updateRepo, dir: Boot.dir, running: VERSION, runningDir: __dirname, engine: parseInt(process.versions.electron), get: getFile }).then(setUpd, e => setUpd({ state: 'error', message: e.message })).then(u => { if (u.state === 'engine') notify('Tradefloor needs a fresh install', 'Version ' + u.version + ' uses a newer engine. Run the installer once to get it.'); return u; }).finally(() => { checking = null; });
 }
-function applyUpdate(quiet) { if (upd.state !== 'ready') return; store.flushAll(); quitting = true; app.relaunch({ args: process.argv.slice(1).filter(a => a !== '--quiet').concat(quiet ? ['--quiet'] : []) }); app.exit(0); }
-const idleSwap = () => { if (upd.state === 'ready' && cfg().autoUpdate && !paneOn && !win.isFocused() && powerMonitor.getSystemIdleTime() > 180) applyUpdate(true); };
+function applyUpdate(quiet, small) { if (upd.state !== 'ready') return; store.flushAll(); quitting = true; app.relaunch({ args: process.argv.slice(1).filter(a => !['--quiet', '--small'].includes(a)).concat(quiet ? [small ? '--small' : '--quiet'] : []) }); app.exit(0); }
+/* Swap in as soon as you are not looking: minimized or behind other windows for a minute, or away from the computer. */
+let awayAt = 0;
+const idleSwap = () => { const away = !win.isFocused(); awayAt = away ? awayAt || Date.now() : 0; if (upd.state === 'ready' && cfg().autoUpdate && !paneOn && away && Date.now() - awayAt > 60000) applyUpdate(true, win.isMinimized()); };
 
 /* ---------- schedule ---------- */
 const jobs = { items: [loadItems, 180000], ads: [pollAds, 45000], trades: [pollTrades, 30000], out: [async () => { if (me) { await loadTrades('Outbound'); checkOutbound(); } }, 600000], done: [async () => { if (me) await loadTrades('Completed'); }, 240000], inv: [async () => { if (myId() && S.itemsAt) await loadInventory(myId(), true); }, 900000], watch: [pollWatch, 120000] }, busy = {};
@@ -191,24 +203,26 @@ let asked = false;
 function askLogin() { if (asked || me) return; asked = true; openPane('https://www.roblox.com/login'); emit('toast', 'Roblox signed you out. Log in once and you are set again.'); }
 async function start() {
   const c = store.get('items', null); if (c?.raw) try { db = Core.parseItems(...c.raw); S.itemsAt = c.at; } catch {} const i = store.get('inv', null); if (i && i.uid === cfg().userId) S.inv = i;
-  for (const n in jobs) setInterval(() => run(n), jobs[n][1]);
+  for (const n in jobs) every(jobs[n][1], () => run(n));
   let out = false; await Promise.all([run('items'), checkMe().then(m => { out = !m; }, () => {})]); if (out && login.had) setTimeout(askLogin, 1500); if (me && me.id !== cfg().userId) { store.set('settings', { ...store.get('settings', {}), userId: me.id, username: me.name }); emit('settings', cfg()); }
-  setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 30 * 60000); setInterval(idleSwap, 60000);
+  setTimeout(checkUpdate, 8000); every(20 * 60000, () => checkUpdate()); every(15000, idleSwap);
   await run('inv'); run('ads'); await run('trades'); run('done').then(() => run('out')); run('watch');
 }
 
 /* ---------- what the screen may ask for ---------- */
 const csv = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+let booted = false;
 const handlers = {
-  boot: () => (Boot?.loaded(), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, ...S.adStats }, watch: watch(), locked: locked(), worth: store.get('worth', []), ledger: store.get('ledger', []), changes: store.get('changes', []), prices: store.get('prices', {}), thumbs: Object.fromEntries(Object.entries(store.get('thumbs', {})).map(([k, v]) => [k, v[0]])), saved: store.get('saved', []), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null) }),
+  boot: () => (booted || (booted = true, Boot?.loaded()), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, ...S.adStats }, watch: watch(), locked: locked(), worth: store.get('worth', []), ledger: store.get('ledger', []), changes: store.get('changes', []), prices: store.get('prices', {}), thumbs: Object.fromEntries(Object.entries(store.get('thumbs', {})).map(([k, v]) => [k, v[0]])), saved: store.get('saved', []), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null), problems }),
   settings: p => { if (p.updateRepo && !Up.REPO.test(p.updateRepo)) delete p.updateRepo; const s = { ...store.get('settings', {}), ...p }; store.set('settings', s); if ('hotkey' in p) hotkey(); if ('radar' in p && p.radar) run('ads'); rematch(); emit('settings', cfg()); return cfg(); },
   watch: w => { store.set('watch', w); rematch(); return w; }, locked: l => { store.set('locked', l); rematch(); return l; }, saved: l => store.set('saved', l.slice(0, 100)),
   useName: async n => { const u = await api.findUser(String(n).trim()); if (!u) throw new Error('No Roblox account is called "' + n + '".'); const inv = await loadInventory(u.id, true); handlers.settings({ userId: u.id, username: u.name }); return { inv, name: u.name }; },
   person: async q => { q = String(q).trim(); const m = /users\/(\d+)/.exec(q); let u = m ? await api.user(m[1]) : await api.findUser(q); if (!u) throw new Error('No Roblox account is called "' + q + '".'); const [inv, can] = await Promise.all([loadInventory(u.id, false), me && me.id !== u.id ? api.canTrade(u.id).then(r => r?.canTrade ?? null, () => null) : null]); return { id: u.id, name: u.name, display: u.displayName, inv, can }; },
   trades: ({ type, more }) => loadTrades(type, more ? S.trades[type]?.next : null), refresh: async () => { await run('items'); await Promise.all(['inv', 'ads', 'trades'].map(run)); return true; },
-  prices, thumbs, itemPage, pane: ({ url, pick }) => openPane(url, pick), paneClose: closePane, paneBack: () => pane?.webContents.navigationHistory.goBack(), paneReload: () => pane?.webContents.reload(),
-  paneBounds: b => { if (pane && paneOn) pane.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); },
+  prices, thumbs, itemPage, pane: ({ url, pick }) => openPane(url, pick), paneClose: closePane, paneBack: () => { if (paneAlive()) pane.webContents.navigationHistory.goBack(); }, paneReload: () => { if (paneAlive()) pane.webContents.reload(); },
+  paneBounds: b => { if (paneAlive() && paneOn) pane.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); },
   signin: () => openPane('https://www.roblox.com/login'), signout: async () => { closePane(); await rbx.clearStorageData(); login.drop(); me = null; S.trades = {}; seenIn = null; emit('me', null); emit('trades', { type: 'Inbound', list: [] }); return true; },
+  problem: p => { report('Screen: ' + String(p?.where || '').slice(0, 80), String(p?.text || '').slice(0, 1200)); }, clearProblems: () => { problems.length = 0; store.set('problems', []); return []; }, count: ({ id, on }) => { const L = store.get('ledger', []); const x = L.find(x => x.id === id); if (x) x.count = !!on; store.set('ledger', L); return L; },
   updCheck: () => checkUpdate(true), updApply: () => applyUpdate(false), updRepo: r => { r = String(r).trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''); if (r && !Up.REPO.test(r)) throw new Error('Type it like yourname/tradefloor.'); handlers.settings({ updateRepo: r }); return checkUpdate(true); }, newsSeen: () => { store.set('news', null); },
   copy: t => clipboard.writeText(String(t)), forget: id => { store.set('ledger', store.get('ledger', []).filter(x => x.id !== id)); return store.get('ledger', []); },
   backup: async () => { const r = await dialog.showSaveDialog(win, { defaultPath: 'Tradefloor-backup.json' }); if (r.canceled) return null; const o = { app: 'tradefloor', v: 1 }; for (const k of ['settings', 'watch', 'locked', 'saved', 'ledger', 'worth', 'changes']) o[k] = store.get(k, null); fs.writeFileSync(r.filePath, JSON.stringify(o)); return r.filePath; },
@@ -222,7 +236,7 @@ function merge(b) {
 }
 ipcMain.handle('call', async (e, m, a) => {
   if (e.sender !== win?.webContents || !Object.hasOwn(handlers, m)) return { error: 'Not allowed.' };
-  try { return { ok: await handlers[m](a) }; } catch (x) { return { error: x.message || String(x), status: x.status }; }
+  try { return { ok: await handlers[m](a) }; } catch (x) { if (x instanceof TypeError || x instanceof ReferenceError || x instanceof RangeError) report('Request ' + m, x); return { error: x.message || String(x), status: x.status }; }
 });
 function hotkey() { globalShortcut.unregisterAll(); const k = cfg().hotkey; if (k) try { globalShortcut.register(k, () => win.isFocused() ? win.minimize() : (show(), emit('go', { view: 'palette' }))); } catch {} }
 
@@ -230,15 +244,15 @@ app.on('second-instance', show); app.on('activate', () => show());
 app.on('before-quit', () => { quitting = true; store?.flushAll(); }); app.on('will-quit', () => { globalShortcut.unregisterAll(); store?.flushAll(); }); app.on('window-all-closed', () => app.quit());
 app.on('web-contents-created', (_, w) => w.on('will-attach-webview', e => e.preventDefault()));
 app.whenReady().then(async () => {
-  store = makeStore(path.join(app.getPath('userData'), 'desk')); rbx = session.fromPartition('persist:roblox');
+  store = makeStore(path.join(app.getPath('userData'), 'desk'), report); problems.push(...store.get('problems', []).filter(p => p.v === VERSION)); rbx = session.fromPartition('persist:roblox');
   rbx.setPermissionRequestHandler((_, p, cb) => cb(false)); session.defaultSession.setPermissionRequestHandler((_, p, cb) => cb(false));
   login = await keepLogin(rbx, safeStorage, path.join(app.getPath('userData'), 'login.bin'));
   api = makeApi(globalThis.__tfFetch || ((u, o) => (o.auth || u.includes('rolimons') ? rbx : session.defaultSession).fetch(u, { method: o.method, headers: o.headers, body: o.body, signal: o.signal, credentials: o.auth ? 'include' : 'omit' })));
   const b = store.get('window', { width: 1560, height: 940 }), on = b.x == null || screen.getAllDisplays().some(d => b.x < d.bounds.x + d.bounds.width - 80 && b.x + b.width > d.bounds.x + 80 && b.y >= d.bounds.y - 10 && b.y < d.bounds.y + d.bounds.height - 80); if (!on) { delete b.x; delete b.y; }
-  win = new BrowserWindow({ ...b, minWidth: 1000, minHeight: 640, title: 'Tradefloor', backgroundColor: '#080A14', show: false, titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', trafficLightPosition: { x: 16, y: 17 }, ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#C7D0F2', height: 46 } } : {}), icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
+  win = new BrowserWindow({ ...b, minWidth: 1000, minHeight: 640, title: 'Tradefloor', backgroundColor: '#232625', show: false, titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', trafficLightPosition: { x: 16, y: 17 }, ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#ECEAE2', height: 46 } } : {}), icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
-  win.once('ready-to-show', () => process.argv.includes('--quiet') ? win.showInactive() : win.show()); win.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') Boot?.fail('Window crashed: ' + d.reason); });
-  { const was = store.get('ran', null); if (was && Up.newer(VERSION, was)) { let notes = []; try { notes = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8')).notes || []; } catch {} store.set('news', { version: VERSION, notes: notes.slice(0, 6).map(String) }); } store.set('ran', VERSION); } win.on('close', e => { store.set('window', win.getNormalBounds()); if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
+  win.once('ready-to-show', () => process.argv.includes('--small') ? win.minimize() : process.argv.includes('--quiet') ? win.showInactive() : win.show()); win.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') Boot?.fail('Window crashed: ' + d.reason); });
+  { const was = store.get('ran', null); if (was && Up.newer(VERSION, was)) { let notes = []; try { notes = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8')).notes || []; } catch {} store.set('news', { version: VERSION, notes: notes.slice(0, 6).map(String) }); } store.set('ran', VERSION); } win.on('close', e => { if (!win.isMinimized() || win.getNormalBounds().width > 400) store.set('window', win.getNormalBounds()); if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadFile(path.join(__dirname, 'ui', 'index.html')); hotkey(); start();
   if (globalThis.__tfTest) globalThis.__tfTest({ win, run, S, handlers, store, getPane: () => pane, rbx, checkUpdate, applyUpdate, VERSION, getDb: () => db, merge });
