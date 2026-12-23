@@ -56,7 +56,7 @@ module.exports = fetcher => {
     trade: id => req(T + '/v2/trades/' + (+id)),
     canTrade: id => req(T + '/v2/users/' + (+id) + '/can-trade-with'),
     prices: async list => { const r = await req('https://catalog.roblox.com/v1/catalog/items/details', { method: 'POST', body: { items: list.slice(0, 120).map(i => ({ itemType: i.type === 'Bundle' || i.bundleId ? 'Bundle' : 'Asset', id: +(i.bundleId || i.id) })) } }); return r.data || []; },
-    thumbs: async (ids, bundle) => (await req(bundle ? 'https://thumbnails.roblox.com/v1/bundles/thumbnails?bundleIds=' + ids.join(',') + '&size=150x150&format=Png' : 'https://thumbnails.roblox.com/v1/assets?assetIds=' + ids.join(',') + '&size=150x150&format=Png')).data || [],
+    thumbs: async (ids, bundle) => (await req(bundle ? 'https://thumbnails.roblox.com/v1/bundles/thumbnails?bundleIds=' + ids.join(',') + '&size=420x420&format=Png' : 'https://thumbnails.roblox.com/v1/assets?assetIds=' + ids.join(',') + '&size=420x420&format=Png')).data || [],
   };
 };
 module.exports.ApiError = ApiError;
