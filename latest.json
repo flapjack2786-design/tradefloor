@@ -1,31 +1,30 @@
 {
- "version": "4.0.0",
+ "version": "4.1.0",
  "engine": 45,
  "notes": [
-  "Trades are liquid metal now, sized by value",
-  "Slide through every trade you can make",
-  "Type a trade and it pours in live",
-  "Fixed the JavaScript errors and added an error log"
+  "Brand new look: big item pictures, no more blobs",
+  "New Find page: people to trade with",
+  "Fixed the JavaScript errors"
  ],
  "files": {
   "assets/icon.icns": {
-   "sha256": "1d74191e03a9f868b8aaca086946d861a2a67e1e2573430afd953adafc476c3a",
-   "size": 778210
+   "sha256": "e85a335096ee34f27f03ddfe8147c3c576bf9e577dd1b50cbc376db6c828694c",
+   "size": 93642
   },
   "assets/icon.ico": {
-   "sha256": "e10df258c47ad5510048f1ad931af762df0e40818d37313a5ff57be87f62f7a7",
-   "size": 83428
+   "sha256": "e50f9b7a56f2d7427446e0477aed159085ea72cbc0e01f8422bfa5ce93f1031a",
+   "size": 24711
   },
   "assets/icon.png": {
-   "sha256": "10237d8e4a19795a78eb8578e0459ef51aa3a961daad7ecf75e59026bd9d2ff3",
-   "size": 146726
+   "sha256": "74d3df832b4fc003414f033702edf6ddb801c30b9ff762150e2fe4fc569928ef",
+   "size": 20780
   },
   "boot.js": {
    "sha256": "ad3cd7a0d1f74013da12967e8a6d5885682097206df6922f81841e2672f794ff",
    "size": 1444
   },
   "lib/api.js": {
-   "sha256": "85c84a8bad2bf4e5c4e1506f8bf7d411f7bc7113e452266befe8060bd4fe4f45",
+   "sha256": "9595f95e777fb894ab12198944914601567787661645c8114a20e6eb8b3eb466",
    "size": 6247
   },
   "lib/core.js": {
@@ -49,11 +48,11 @@
    "size": 4651
   },
   "main.js": {
-   "sha256": "fc5e04929c5baab9cd0f81f6a3cb78223ddbcdf64ed2e9ffc74b690d6dc490b4",
-   "size": 31981
+   "sha256": "7fcd0c0da33700f453dcf57935800db0dd4f32499795dfd66ddab41e975b5215",
+   "size": 31975
   },
   "package.json": {
-   "sha256": "f4345789cc39d3912169e9344407dcb4355d54e352a9f9a717505361945b4328",
+   "sha256": "ca3ca68c203855ea4e29e6475b5b0f4f886260cecf63cc6a495fe8aae77476dd",
    "size": 168
   },
   "preload.js": {
@@ -81,20 +80,16 @@
    "size": 628
   },
   "ui/index.html": {
-   "sha256": "7b57eb94090e5294cf928c92dc71f7feb25bb70425a6f15da4ed4274e36234a3",
-   "size": 1672
-  },
-  "ui/pool.js": {
-   "sha256": "9fd8ae8aa745d3247b5219721f5117b347577983235ea4f033dc8ebafb70b8f1",
-   "size": 11311
+   "sha256": "800f9634cf458e9c414831f23ae4db61b7b31c34cc435aec34da0228ad84c8a3",
+   "size": 1581
   },
   "ui/style.css": {
-   "sha256": "cf3e4f04088fdd197cf53a4ebea5953e5302f58b09e24f45832c84aded9652b5",
-   "size": 17446
+   "sha256": "418b591efc6aeab4994c1bca5e964c1b0b20a10b55e605b21e23d090a02d7940",
+   "size": 14957
   },
   "ui/ui.js": {
-   "sha256": "a995cd345da0da6421d1ac76be6da7665d85f5bdce23503b9fdd77df9123a099",
-   "size": 75784
+   "sha256": "f652d2f13bf6217222a6c0021e7c69e54a806ed5c818a48441baf7fc75367741",
+   "size": 57940
   }
  }
 }
