@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Tradefloor Link",
+  "version": "1.0.0",
+  "description": "Puts the trade you picked in Tradefloor into Roblox's trade page. You press Make Offer.",
+  "content_scripts": [
+    { "matches": ["https://www.roblox.com/users/*/trade*", "https://www.roblox.com/*/users/*/trade*"], "js": ["key.js", "fill.js", "link.js"], "run_at": "document_start" }
+  ]
+}

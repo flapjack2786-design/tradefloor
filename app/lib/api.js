@@ -1,10 +1,10 @@
 'use strict';
 /* Every network call the app makes is in this file.
    It only reads. There is no call here that sends, accepts, declines or counters a trade, buys, or posts.
-   The one POST below is a lookup Roblox only offers as POST (usernames). */
+   The two POSTs below are lookups Roblox only offers as POST (usernames, who is online). */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const GAP = { 'api.rolimons.com': 1200, 'www.rolimons.com': 1500, 'trades.roblox.com': 350, 'thumbnails.roblox.com': 150, 'users.roblox.com': 200 };
-const READ_POSTS = new Set(['https://users.roblox.com/v1/usernames/users']);
+const GAP = { 'api.rolimons.com': 1200, 'www.rolimons.com': 1500, 'trades.roblox.com': 350, 'thumbnails.roblox.com': 150, 'users.roblox.com': 200, 'presence.roblox.com': 400 };
+const READ_POSTS = new Set(['https://users.roblox.com/v1/usernames/users', 'https://presence.roblox.com/v1/presence/users']);
 class ApiError extends Error { constructor(m, status, host) { super(m); this.status = status; this.host = host; } }
 
 module.exports = fetcher => {
@@ -48,6 +48,7 @@ module.exports = fetcher => {
     ads: async () => (await req(R + '/tradeads/v1/getrecentads')).trade_ads || [],
     inventory: id => req(R + '/players/v1/playerassets/' + (+id)),
     owners: async (id, bundle) => pageVar(await req('https://www.rolimons.com/' + (bundle ? 'bundle/' : 'item/') + (+id), { text: true, timeout: 40000 }), 'bc_copies_data'),
+    online: async ids => (await req('https://presence.roblox.com/v1/presence/users', { method: 'POST', body: { userIds: ids.slice(0, 50).map(Number) } })).userPresences || [],
     me: () => req('https://users.roblox.com/v1/users/authenticated'),
     findUser: async n => (await req('https://users.roblox.com/v1/usernames/users', { method: 'POST', body: { usernames: [n], excludeBannedUsers: false } })).data?.[0] || null,
     user: id => req('https://users.roblox.com/v1/users/' + (+id)),
