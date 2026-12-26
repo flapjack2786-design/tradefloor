@@ -1,10 +1,10 @@
 {
- "version": "4.1.0",
+ "version": "5.0.0",
  "engine": 45,
  "notes": [
-  "Brand new look: big item pictures, no more blobs",
-  "New Find page: people to trade with",
-  "Fixed the JavaScript errors"
+  "One screen: your next profitable trade",
+  "Finds traders and builds winning offers by itself",
+  "Removed everything that does not make profit"
  ],
  "files": {
   "assets/icon.icns": {
@@ -24,12 +24,12 @@
    "size": 1444
   },
   "lib/api.js": {
-   "sha256": "9595f95e777fb894ab12198944914601567787661645c8114a20e6eb8b3eb466",
-   "size": 6247
+   "sha256": "1765f33efb9ac6de8f663dd9ed973f05537712de20d225bd63105c63b1669d29",
+   "size": 5754
   },
   "lib/core.js": {
-   "sha256": "ab6c4428e7518a546316da2770e3a39b9376812a338be46951f79d54ba644145",
-   "size": 15613
+   "sha256": "eaeac9cd11862b4e0e65a8afe5e35ffb8da3b82a422674ffb31c1b419a2b9cf9",
+   "size": 19076
   },
   "lib/files.js": {
    "sha256": "83a34b290bf5688cf2306c288dbc1f79f052d838194db456c7b15be777145db9",
@@ -48,12 +48,12 @@
    "size": 4651
   },
   "main.js": {
-   "sha256": "7fcd0c0da33700f453dcf57935800db0dd4f32499795dfd66ddab41e975b5215",
-   "size": 31975
+   "sha256": "8e98f40cca0ee07be7631c262a7e685b09e97efdf0e1857d0e59efd3c25b4803",
+   "size": 30588
   },
   "package.json": {
-   "sha256": "ca3ca68c203855ea4e29e6475b5b0f4f886260cecf63cc6a495fe8aae77476dd",
-   "size": 168
+   "sha256": "b85242ed834272b7610595183d68b9a59aeaabd53e5a24f86d1bf91de3bf78d6",
+   "size": 180
   },
   "preload.js": {
    "sha256": "27f92f07533129bdb04444fb0b0835e79e7463b8a3961974a5e8ebcac81216e8",
@@ -80,16 +80,16 @@
    "size": 628
   },
   "ui/index.html": {
-   "sha256": "800f9634cf458e9c414831f23ae4db61b7b31c34cc435aec34da0228ad84c8a3",
-   "size": 1581
+   "sha256": "b239682dea785bbf492a87514a52080ba5e67848d954ad083592f886e87e1a05",
+   "size": 1580
   },
   "ui/style.css": {
-   "sha256": "418b591efc6aeab4994c1bca5e964c1b0b20a10b55e605b21e23d090a02d7940",
-   "size": 14957
+   "sha256": "a9f22025a1703e581eef51a99ea6cab5a9ae76fd36eb1d1e9f2df38232e68759",
+   "size": 12839
   },
   "ui/ui.js": {
-   "sha256": "f652d2f13bf6217222a6c0021e7c69e54a806ed5c818a48441baf7fc75367741",
-   "size": 57940
+   "sha256": "011055781e22a7dc13b82d1c91513013fdac446d177fe81ef413e1011bc53da8",
+   "size": 37715
   }
  }
 }
