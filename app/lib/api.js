@@ -1,10 +1,10 @@
 'use strict';
 /* Every network call the app makes is in this file.
    It only reads. There is no call here that sends, accepts, declines or counters a trade, buys, or posts.
-   The two POSTs below are lookups Roblox only offers as POST (prices, usernames). */
+   The one POST below is a lookup Roblox only offers as POST (usernames). */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const GAP = { 'api.rolimons.com': 1200, 'www.rolimons.com': 1500, 'trades.roblox.com': 350, 'catalog.roblox.com': 700, 'thumbnails.roblox.com': 150, 'users.roblox.com': 200 };
-const READ_POSTS = new Set(['https://catalog.roblox.com/v1/catalog/items/details', 'https://users.roblox.com/v1/usernames/users']);
+const GAP = { 'api.rolimons.com': 1200, 'www.rolimons.com': 1500, 'trades.roblox.com': 350, 'thumbnails.roblox.com': 150, 'users.roblox.com': 200 };
+const READ_POSTS = new Set(['https://users.roblox.com/v1/usernames/users']);
 class ApiError extends Error { constructor(m, status, host) { super(m); this.status = status; this.host = host; } }
 
 module.exports = fetcher => {
@@ -47,7 +47,7 @@ module.exports = fetcher => {
     items: async () => { const v2 = await req(R + '/items/v2/itemdetails'); if (!v2.items) throw new ApiError("Rolimon's changed its value list.", 0, R); return [v2, await req(R + '/items/v3/itemdetails').catch(() => null)]; },
     ads: async () => (await req(R + '/tradeads/v1/getrecentads')).trade_ads || [],
     inventory: id => req(R + '/players/v1/playerassets/' + (+id)),
-    itemPage: async (id, bundle) => { const h = await req('https://www.rolimons.com/' + (bundle ? 'bundle/' : 'item/') + (+id), { text: true, timeout: 40000 }); return { history: pageVar(h, 'history_data'), sales: pageVar(h, 'sales_data'), owners: pageVar(h, 'bc_copies_data') }; },
+    owners: async (id, bundle) => pageVar(await req('https://www.rolimons.com/' + (bundle ? 'bundle/' : 'item/') + (+id), { text: true, timeout: 40000 }), 'bc_copies_data'),
     me: () => req('https://users.roblox.com/v1/users/authenticated'),
     findUser: async n => (await req('https://users.roblox.com/v1/usernames/users', { method: 'POST', body: { usernames: [n], excludeBannedUsers: false } })).data?.[0] || null,
     user: id => req('https://users.roblox.com/v1/users/' + (+id)),
@@ -55,7 +55,6 @@ module.exports = fetcher => {
     trades: (type, cursor) => { if (!['Inbound', 'Outbound', 'Completed', 'Inactive'].includes(type)) throw new Error('Unknown list'); return req(T + '/v1/trades/' + type + '?limit=25&sortOrder=Desc' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '')); },
     trade: id => req(T + '/v2/trades/' + (+id)),
     canTrade: id => req(T + '/v2/users/' + (+id) + '/can-trade-with'),
-    prices: async list => { const r = await req('https://catalog.roblox.com/v1/catalog/items/details', { method: 'POST', body: { items: list.slice(0, 120).map(i => ({ itemType: i.type === 'Bundle' || i.bundleId ? 'Bundle' : 'Asset', id: +(i.bundleId || i.id) })) } }); return r.data || []; },
     thumbs: async (ids, bundle) => (await req(bundle ? 'https://thumbnails.roblox.com/v1/bundles/thumbnails?bundleIds=' + ids.join(',') + '&size=420x420&format=Png' : 'https://thumbnails.roblox.com/v1/assets?assetIds=' + ids.join(',') + '&size=420x420&format=Png')).data || [],
   };
 };

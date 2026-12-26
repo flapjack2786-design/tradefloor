@@ -160,11 +160,37 @@
     return null;
   }
 
-  /* Buying to flip: what is left if you resell at listed value after the 30% cut. */
-  function deal(it, price) {
-    const keep = Math.floor(it.base * (1 - FEE));
-    return { price, off: it.base ? (it.base - price) / it.base * 100 : 0, resale: keep - price, breakEven: Math.ceil(price / (1 - FEE)) };
+  /* Would the other person say yes? A rough guess from what they would gain, used only to sort offers. It is not a measured chance. */
+  function appeal(db, give, get, o) {
+    o = o || {}; const e = evaluate(db, { items: get }, { items: give }), top = l => l.reduce((m, i) => i.base > (m ? m.base : -1) ? i : m, null), a = top(e.give.items), b = top(e.get.items), want = new Set(o.want || []), hit = give.find(i => want.has(i)), why = [];
+    let s = 0; if (hit) { s += 2.6; why.push((o.src === 'sent' ? 'They already asked for your ' : 'They want your ') + db.items[hit].name); }
+    if (get.length > give.length) { s += 1.6; why.push('They turn ' + get.length + ' items into ' + (give.length === 1 ? '1 bigger one' : give.length)); } else if (get.length < give.length) s -= 1.8;
+    const t = o.tags || []; if (t.includes('upgrade') && get.length > give.length || t.includes('downgrade') && get.length < give.length) s += 1.6; else if (t.includes('any')) s += .5;
+    if (a && b && a.demand >= 0 && b.demand >= 0) { const d = b.demand - a.demand; s += Math.max(-2, Math.min(2, d)) * .8; if (d > 0) why.push('Your item has better demand'); }
+    s += Math.max(-1.5, Math.min(1.5, e.rapPct / 8)); if (e.rapPct >= 3) why.push('They gain RAP'); s -= Math.max(0, -e.pct) * .22;
+    if (o.src === 'sent' || o.src === 'ad') s += .9;
+    return { s, odds: 1 / (1 + Math.exp(2.4 - s)), why };
   }
+  /* The most profitable offer worth sending this person: always a win for you, never projected, ranked by profit times how likely they are to want it. */
+  function plan(db, mine, theirs, o) {
+    const c = { ...DEFAULTS, ...o.cfg }, lo = Math.max(1, c.winPct), hi = Math.max(lo + 7, 10), good = i => !i.proj && i.trend !== 0 && i.demand !== 0;
+    const M = pool(db, mine, o.locked).filter(i => i.base > 0), T = pool(db, theirs).filter(i => i.base > 0 && good(i)); if (!M.length || !T.length) return null;
+    const mi = o.index || buildIndex(M), ti = buildIndex(T), want = new Set(o.want || []), seen = new Set(); let best = null;
+    const own = {}; for (const i of M) own[i.id] = (own[i.id] || 0) + 1;
+    const rapOnly = s => s.value ? s.items.filter(i => i.value == null).reduce((t, i) => t + i.base, 0) / s.value : 0;
+    const test = (give, get) => {
+      const k = [...give].sort() + '|' + [...get].sort(); if (seen.has(k) || get.some(i => give.includes(i))) return; seen.add(k);
+      const e = evaluate(db, { items: give }, { items: get }, c); if (e.verdict !== 'win' || e.pct < lo || e.pct > hi + 1) return;
+      if (rapOnly(e.get) > Math.max(.5, rapOnly(e.give))) return; // do not swap a real value for a price anyone can push up
+      const p = appeal(db, give, get, o), rate = e.diff * p.odds; if (!best || rate > best.rate) best = { give, get, gain: e.diff, pct: e.pct, odds: p.odds, why: p.why, rate };
+    };
+    const ask = (give, max) => { const v = give.reduce((t, i) => t + db.items[i].base, 0), skip = {}; for (const i of give) skip[i] = 1; for (const g of [lo + .5, (lo + hi) / 2]) for (const r of combos(null, v * (1 + lo / 100), v * (1 + hi / 100), v * (1 + g / 100), { index: ti, fast: true, limit: 4, max, skip })) test(give, r.items.map(i => i.id)); };
+    for (const s of o.asked || []) { const n = {}; if (s.length && s.every(i => (n[i] = (n[i] || 0) + 1) <= (own[i] || 0))) ask(s, 4); }
+    const singles = [...mi.singles].sort((a, b) => want.has(b.id) - want.has(a.id) || b.base - a.base).slice(0, 24); for (const i of singles) ask([i.id], 4);
+    for (const t of ti.singles.slice(0, 12)) for (const r of combos(null, t.base / (1 + hi / 100), t.base / (1 + lo / 100), t.base / (1 + (lo + 1) / 100), { index: mi, fast: true, min: 2, max: 4, limit: 3, skip: { [t.id]: 1 } })) test(r.items.map(i => i.id), [t.id]);
+    return best;
+  }
+
 
   function normTrade(db, d, me, status) {
     const s = o => ({ uid: o?.user?.id, name: o?.user?.name || '', display: o?.user?.displayName || o?.user?.name || '', robux: o?.robux || 0,
@@ -195,5 +221,5 @@
       if (s >= 0) r.push([s, -i.base, i]); }
     return r.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, limit || 20).map(x => x[2]);
   }
-  return { MAX_SIDE, FEE, DEMAND, TREND, TAGS, DEFAULTS, parseItems, resolveId, worth, side, evaluate, pool, buildIndex, combos, findGive, findGet, parseAd, matchAd, deal, normTrade, ledgerStats, oneSided, counts, valueChanges, search, pct };
+  return { MAX_SIDE, FEE, DEMAND, TREND, TAGS, DEFAULTS, parseItems, resolveId, worth, side, evaluate, pool, buildIndex, combos, findGive, findGet, parseAd, matchAd, appeal, plan, normTrade, ledgerStats, oneSided, counts, valueChanges, search, pct };
 });
