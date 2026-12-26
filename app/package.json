@@ -1,8 +1,8 @@
 {
   "name": "tradefloor",
   "productName": "Tradefloor",
-  "version": "4.1.0",
-  "description": "Roblox limiteds trading desk",
+  "version": "5.0.0",
+  "description": "Finds your next profitable Roblox trade",
   "main": "boot.js",
   "private": true
 }

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, Notification, globalShortcut, dialog, clipboard, Menu, safeStorage, screen } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, Notification, globalShortcut, clipboard, Menu, safeStorage, screen } = require('electron');
 const path = require('path'), fs = require('fs');
 const Core = require('./lib/core.js'), makeApi = require('./lib/api.js'), makeStore = require('./lib/store.js'), keepLogin = require('./lib/login.js');
 
@@ -17,12 +17,12 @@ process.on('uncaughtException', e => report('App', e)); process.on('unhandledRej
 const alive = () => win && !win.isDestroyed(), paneAlive = () => pane && pane.webContents && !pane.webContents.isDestroyed();
 const every = (ms, f) => setInterval(() => { if (!quitting && alive()) try { f(); } catch (e) { report('Timer', e); } }, ms);
 let login, win, pane, paneOn = false, store, api, rbx, db = { items: {}, alias: {} }, me = null, quitting = false, pick = null;
-const S = { itemsAt: 0, adsAt: 0, inv: null, trades: {}, ads: new Map(), hits: [], adStats: { seen: 0, last: 0 } };
-const DEF = { ...Core.DEFAULTS, radar: true, notify: true, notifyTrades: true, notifyAds: true, notifyValues: true, adMinPct: 3, adMinValue: 0, username: '', userId: null, effects: 'full', updateRepo: 'flapjack2786-design/tradefloor', autoUpdate: true, hotkey: 'CommandOrControl+Shift+Y' };
+const S = { itemsAt: 0, adsAt: 0, inv: null, trades: {}, ads: new Map(), hits: [], adStats: { seen: 0, last: 0 }, moves: new Map(), leads: [], looked: new Map(), checked: 0 };
+const DEF = { ...Core.DEFAULTS, radar: true, notify: true, notifyTrades: true, notifyAds: true, adMinPct: 3, adMinValue: 0, username: '', userId: null, effects: 'full', updateRepo: 'flapjack2786-design/tradefloor', autoUpdate: true, hotkey: 'CommandOrControl+Shift+Y' };
 const cfg = () => { const s = store.get('settings', {}); return { ...DEF, ...s, demandAdj: { ...DEF.demandAdj, ...s.demandAdj }, trendAdj: { ...DEF.trendAdj, ...s.trendAdj }, ranges: { ...DEF.ranges, ...s.ranges } }; };
 const emit = (ch, d) => { try { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('ev', ch, d); } catch {} };
 const myId = () => me?.id || cfg().userId || null;
-const locked = () => store.get('locked', {}), watch = () => store.get('watch', {});
+const locked = () => store.get('locked', {});
 const fmt = n => Math.round(n).toLocaleString('en-US');
 
 function notify(title, body, go) {
@@ -36,12 +36,7 @@ function show() { if (!alive()) return; if (win.isMinimized()) win.restore(); wi
 async function loadItems() {
   const raw = await api.items(), next = Core.parseItems(...raw); if (Object.keys(next.items).length < 5) throw new Error("Rolimon's sent an empty value list.");
   const ch = Object.keys(db.items).length ? Core.valueChanges(db, next) : []; db = next; S.itemsAt = Date.now(); S.index = null; store.set('items', { at: S.itemsAt, raw });
-  if (ch.length) {
-    const now = Date.now(), rows = ch.map(c => ({ ...c, t: now })); store.set('changes', rows.concat(store.get('changes', [])).slice(0, 1500));
-    const own = new Set((S.inv?.copies || []).map(c => c.id)), mine = rows.filter(c => own.has(c.id) || watch()[c.id]);
-    if (cfg().notifyValues && mine.length) { const c = mine[0], i = db.items[c.id]; notify(i.name + (c.field === 'value' ? (c.to > c.from ? ' went up' : ' went down') : c.field === 'projected' ? ' is now projected' : ' changed demand'), c.field === 'value' ? fmt(c.from) + ' to ' + fmt(c.to) + (mine.length > 1 ? ', plus ' + (mine.length - 1) + ' more changes' : '') : 'Open to see it.', { view: 'item', id: c.id }); }
-    checkOutbound();
-  }
+  if (ch.length) checkOutbound(); recheck();
   emit('items', pub()); return pub();
 }
 const pub = () => ({ items: db.items, at: S.itemsAt });
@@ -52,12 +47,8 @@ async function loadInventory(uid, own) {
   const holds = new Set((Array.isArray(r.holds) ? r.holds : Object.values(r.holds || {})).flat().map(String)), copies = [];
   for (const id in r.playerAssets || {}) for (const u of r.playerAssets[id]) copies.push({ id: db.alias[id] || id, uaid: String(u), hold: holds.has(String(u)) });
   const inv = { uid: +uid, copies, premium: r.premium, lastOnline: r.lastOnline, scanned: r.chartNominalScanTime ? r.chartNominalScanTime * 1000 : null, at: Date.now() };
-  if (own) { S.inv = inv; S.index = null; store.set('inv', inv); snapshot(); emit('inv', inv); }
+  if (own) { S.inv = inv; S.index = null; store.set('inv', inv); emit('inv', inv); recheck(); }
   return inv;
-}
-function snapshot() {
-  if (!S.inv || !S.itemsAt) return; const s = Core.side(db, { items: S.inv.copies }, cfg()), h = store.get('worth', []), day = new Date().toLocaleDateString('en-CA'), row = { day, t: Date.now(), value: s.value, rap: s.rap, n: s.n, uid: S.inv.uid };
-  const k = h.findIndex(x => x.day === day && x.uid === row.uid); if (k >= 0) h[k] = row; else h.push(row); store.set('worth', h.slice(-1500));
 }
 
 async function checkMe() {
@@ -95,8 +86,8 @@ let seenIn = null;
 async function pollTrades() {
   if (!me) return; const n = await api.inboundCount(); const cur = S.trades.Inbound;
   if (cur && n === S.inCount && Date.now() - cur.at < 150000) return; S.inCount = n; emit('count', n);
-  const { list } = await loadTrades('Inbound'), ids = new Set(list.map(t => t.id));
-  if (seenIn) { const add = list.filter(t => !seenIn.has(t.id) && !t.error);
+  const { list } = await loadTrades('Inbound'); inboundLeads(list); const ids = new Set(list.map(t => t.id));
+  if (seenIn) { const add = list.filter(t => !seenIn.has(t.id) && !t.error && Core.evaluate(db, t.give, t.get, cfg()).verdict === 'win'); // only trades that pay you are worth an interruption
     if (add.length && cfg().notifyTrades) { const t = add[0], e = Core.evaluate(db, t.give, t.get, cfg()), w = { win: 'Win', fair: 'Fair', loss: 'Loss', check: 'Check by hand', empty: 'New trade' }[e.verdict]; notify(w + ': ' + t.partner.display + ' sent a trade', fmt(e.give.value) + ' for ' + fmt(e.get.value) + ' (' + (e.pct >= 0 ? '+' : '') + e.pct.toFixed(1) + '%)' + (add.length > 1 ? ', and ' + (add.length - 1) + ' more' : ''), { view: 'trades', id: t.id }); } }
   seenIn = ids;
 }
@@ -107,7 +98,7 @@ function checkOutbound() {
 
 /* ---------- ad radar ---------- */
 function matchAll(ads) {
-  const mine = S.inv?.copies || [], c = cfg(), o = { watch: watch(), locked: locked(), cfg: c }; if (!S.index) S.index = Core.buildIndex(Core.pool(db, mine, o.locked)); o.index = S.index;
+  const mine = S.inv?.copies || [], c = cfg(), o = { locked: locked(), cfg: c }; if (!S.index) S.index = Core.buildIndex(Core.pool(db, mine, o.locked)); o.index = S.index;
   return ads.filter(a => a.uid !== myId()).map(a => Core.matchAd(db, a, mine, o)).filter(Boolean);
 }
 const alerted = new Set();
@@ -115,38 +106,48 @@ async function pollAds() {
   if (!cfg().radar || !S.itemsAt) return; const raw = (await api.ads()).map(Core.parseAd), first = !S.ads.size, fresh = raw.filter(a => !S.ads.has(a.id));
   for (const a of raw) S.ads.set(a.id, a); const old = Date.now() - 45 * 60000; for (const [k, a] of S.ads) if (a.ts < old) S.ads.delete(k);
   S.adStats = { seen: S.ads.size, last: Date.now() }; const hits = matchAll(fresh); S.hits = hits.concat(S.hits).filter(h => h.ad.ts >= old).sort((a, b) => b.ad.ts - a.ad.ts).slice(0, 600);
-  emit('ads', { hits: S.hits, ...S.adStats });
-  if (!first && cfg().notifyAds) { const c = cfg(), g = hits.filter(h => (h.kind === 'exact' && h.ev.adjPct >= c.adMinPct && h.ev.verdict === 'win' && h.ev.get.value >= c.adMinValue || h.watched.length) && !alerted.has(h.ad.uid + ':' + h.ad.offer.items)).sort((a, b) => b.ev.adjPct - a.ev.adjPct);
+  addLeads(fresh.map(a => ({ uid: a.uid, name: a.name, want: a.want.items, tags: a.want.tags, src: 'ad', at: a.ts }))); emit('ads', { hits: S.hits, ...S.adStats });
+  if (!first && cfg().notifyAds) { const c = cfg(), g = hits.filter(h => (h.kind === 'exact' && h.ev.adjPct >= c.adMinPct && h.ev.verdict === 'win' && h.ev.get.value >= c.adMinValue) && !alerted.has(h.ad.uid + ':' + h.ad.offer.items)).sort((a, b) => b.ev.adjPct - a.ev.adjPct);
     for (const h of g) alerted.add(h.ad.uid + ':' + h.ad.offer.items);
-    if (g.length) { const h = g[0]; notify(h.kind === 'exact' ? h.ad.name + ' wants your item' : h.ad.name + ' is offering ' + db.items[h.watched[0]]?.name, h.kind === 'exact' ? '+' + h.ev.pct.toFixed(1) + '% value for you' + (g.length > 1 ? ', and ' + (g.length - 1) + ' more matches' : '') : 'It is on your watchlist.', { view: 'radar', id: h.ad.id }); } }
+    if (g.length) { const h = g[0]; notify(h.ad.name + ' wants your item', '+' + fmt(h.ev.diff) + ' for you' + (g.length > 1 ? ', and ' + (g.length - 1) + ' more matches' : ''), { view: 'radar', id: h.ad.id }); } }
 }
 function rematch() { if (!S.itemsAt) return; S.index = null; S.hits = matchAll([...S.ads.values()]).sort((a, b) => b.ad.ts - a.ad.ts).slice(0, 600); emit('ads', { hits: S.hits, ...S.adStats }); }
 
-/* ---------- prices ---------- */
-async function prices(ids) {
-  const P = store.get('prices', {}), list = [...new Set(ids)].map(i => db.items[i]).filter(Boolean);
-  for (let k = 0; k < list.length; k += 120) {
-    const part = list.slice(k, k + 120), r = await api.prices(part), by = {}; for (const x of r) by[(x.itemType === 'Bundle' || x.itemType === 2 ? 'b' : 'a') + x.id] = x;
-    for (const i of part) { const x = by[i.type === 'Bundle' || i.bundleId ? 'b' + i.bundleId : 'a' + i.id]; if (x) P[i.id] = { p: x.lowestResalePrice > 0 ? x.lowestResalePrice : null, t: Date.now() }; }
-    store.set('prices', P); emit('prices', { prices: P, done: Math.min(k + 120, list.length), total: list.length });
-  }
-  return P;
+/* ---------- the hunt: finds people and works out the best offer for each. It only looks and suggests; you send. ---------- */
+const HOUR = 36e5, done = () => { const d = store.get('done', {}), now = Date.now(); for (const k in d) if (now - d[k] > 24 * HOUR) delete d[k]; return d; };
+const setDone = uid => { const d = done(); d[uid] = Date.now(); store.set('done', d); S.moves.delete(+uid); emit('done', d); sendMoves(); };
+const sendMoves = () => emit('moves', { list: [...S.moves.values()], checked: S.checked });
+/* People who already sent you something first, then people posting ads now, then recent owners. */
+const FIRST = { sent: 0, ad: 1, owner: 2 };
+function addLeads(l) { const have = new Set(S.leads.map(x => x.uid)); S.leads = l.filter(x => x.uid && x.uid !== myId() && (x.src === 'sent' || !have.has(x.uid))).concat(S.leads).sort((a, b) => FIRST[a.src] - FIRST[b.src]).slice(0, 400); }
+const mineIndex = () => { if (!S.index) S.index = Core.buildIndex(Core.pool(db, S.inv.copies, locked())); return S.index; };
+/* Values or your items changed, so throw out every suggestion that no longer holds up. */
+function recheck() {
+  if (!S.inv) return; const n = {}; for (const i of Core.pool(db, S.inv.copies, locked())) n[i.id] = (n[i.id] || 0) + 1; const c = cfg();
+  for (const [k, v] of S.moves) { const u = {}, e = Core.evaluate(db, { items: v.give }, { items: v.get }, c); if (e.verdict !== 'win' || e.pct < c.winPct || !v.give.every(i => (u[i] = (u[i] || 0) + 1) <= (n[i] || 0)) || Date.now() - v.found > 2 * HOUR) { S.moves.delete(k); S.looked.delete(k); } else Object.assign(v, { gain: e.diff, pct: e.pct, rate: e.diff * v.odds }); }
+  sendMoves();
 }
-const hitPrice = {};
-async function pollWatch() {
-  const w = watch(), ids = Object.keys(w).filter(i => w[i].target > 0); if (!ids.length) return; const P = await prices(ids);
-  for (const id of ids) { const p = P[id]?.p; if (p && p <= w[id].target) { if (hitPrice[id] !== p) { hitPrice[id] = p; notify(db.items[id].name + ' hit your price', 'Listed at ' + fmt(p) + '. Your target is ' + fmt(w[id].target) + '.', { view: 'item', id }); } } else delete hitPrice[id]; }
+let pageAt = 0; const paged = new Map();
+/* No fresh ads left to check: look up recent owners of wanted items you could split one of yours into. */
+async function ownerLeads() {
+  const M = mineIndex().singles; if (!M.length || Date.now() - pageAt < 45000) return; pageAt = Date.now(); const top = M[Math.floor(Math.random() * Math.min(M.length, 8))].base;
+  const L = Object.values(db.items).filter(i => !i.proj && i.trend !== 0 && i.demand >= 2 && i.base >= top * .3 && i.base <= top * 1.1 && Date.now() - (paged.get(i.id) || 0) > 3 * HOUR); if (!L.length) return;
+  const i = L[Math.floor(Math.random() * L.length)]; paged.set(i.id, Date.now()); const o = await api.owners(i.type === 'Bundle' ? i.bundleId : i.id, i.type === 'Bundle') || {}, ms = v => v ? v * (v < 1e11 ? 1000 : 1) : 0;
+  addLeads((o.owner_ids || []).map((u, k) => ({ uid: u, name: o.owner_names?.[k] || '', src: 'owner', at: ms(o.bc_last_online?.[k]) })).filter(x => x.name && x.at > Date.now() - 24 * HOUR && !S.looked.has(x.uid)).sort((a, b) => b.at - a.at).slice(0, 15));
 }
+async function hunt() {
+  if (!S.inv || !S.itemsAt || !mineIndex().singles.length) return; const bad = api.health['api.rolimons.com']; if (bad && !bad.ok && Date.now() - bad.at < 60000) return;
+  const d = done(); let x; const key = x => x.src === 'sent' ? 's' + x.uid : x.uid; while ((x = S.leads.shift())) if ((!d[x.uid] || x.src === 'sent') && !(Date.now() - (S.looked.get(key(x)) || 0) < 2 * HOUR)) break; if (!x) return ownerLeads();
+  S.looked.set(key(x), Date.now()); if (S.looked.size > 6000) S.looked.delete(S.looked.keys().next().value);
+  let inv; try { inv = await loadInventory(x.uid, false); } catch { return; } S.checked++;
+  const p = Core.plan(db, S.inv.copies, inv.copies, { ...x, cfg: cfg(), locked: locked(), index: mineIndex() }); if (!p) return sendMoves();
+  if (me && (await api.canTrade(x.uid).catch(() => null))?.canTrade === false) return sendMoves();
+  S.moves.set(x.uid, { uid: x.uid, name: x.name, src: x.src, at: x.at, found: Date.now(), ...p });
+  if (S.moves.size > 80) S.moves.delete([...S.moves.values()].sort((a, b) => a.rate - b.rate)[0].uid); sendMoves();
+}
+/* Someone who sent you a bad offer still wants your item. Work out a version that pays you. */
+function inboundLeads(list) { addLeads(list.filter(t => !t.error && t.give.items.length && Core.evaluate(db, t.give, t.get, cfg()).verdict !== 'win').map(t => { const w = t.give.items.map(i => i.id); return { uid: t.partner.id, name: t.partner.name, want: w, asked: [w], src: 'sent', at: Date.parse(t.created) }; })); }
 
-const pages = new Map();
-async function itemPage(id) {
-  const c = pages.get(id); if (c && Date.now() - c.at < 30 * 60000) return c; const i = db.items[id]; if (!i) throw new Error('Unknown item.');
-  const r = await api.itemPage(i.type === 'Bundle' ? i.bundleId : i.id, i.type === 'Bundle'), h = r.history || {}, ts = h.timestamp || h.timestamps || h.time || [], rap = h.rap || [], best = h.best_price || h.price || [], pts = [], step = Math.max(1, Math.floor(ts.length / 400));
-  for (let k = 0; k < ts.length; k += step) pts.push([ts[k] * (ts[k] < 1e11 ? 1000 : 1), rap[k] || null, best[k] || null]);
-  const sd = r.sales || {}, cut = Date.now() / 1000 - 30 * 86400, sold = (sd.timestamp || []).reduce((t, x, k) => x >= cut ? t + (sd.sales_volume?.[k] || 0) : t, 0);
-  const o = r.owners || {}, ms = v => v ? v * (v < 1e11 ? 1000 : 1) : 0, owners = (o.owner_ids || []).map((u, k) => ({ id: u, name: o.owner_names?.[k] || String(u), since: ms(o.bc_updated?.[k]), online: ms(o.bc_last_online?.[k]) })).sort((a, b) => b.online - a.online).slice(0, 150);
-  const out = { at: Date.now(), points: pts, owners, perDay: sd.timestamp ? sold / 30 : null, ok: !!(pts.length || owners.length) }; pages.set(id, out); if (pages.size > 60) pages.delete(pages.keys().next().value); return out;
-}
 async function thumbs(ids) {
   const T = store.get('pics', {}), now = Date.now(), need = [...new Set(ids)].filter(i => db.items[i] && !(T[i] && now - T[i][1] < 14 * 864e5));
   for (const bundle of [false, true]) { const g = need.filter(i => !!(db.items[i].bundleId) === bundle), key = i => bundle ? db.items[i].bundleId : i;
@@ -197,7 +198,7 @@ let awayAt = 0;
 const idleSwap = () => { const away = !win.isFocused(); awayAt = away ? awayAt || Date.now() : 0; if (upd.state === 'ready' && cfg().autoUpdate && !paneOn && away && Date.now() - awayAt > 60000) applyUpdate(true, win.isMinimized()); };
 
 /* ---------- schedule ---------- */
-const jobs = { items: [loadItems, 180000], ads: [pollAds, 45000], trades: [pollTrades, 30000], out: [async () => { if (me) { await loadTrades('Outbound'); checkOutbound(); } }, 600000], done: [async () => { if (me) await loadTrades('Completed'); }, 240000], inv: [async () => { if (myId() && S.itemsAt) await loadInventory(myId(), true); }, 900000], watch: [pollWatch, 120000] }, busy = {};
+const jobs = { items: [loadItems, 180000], ads: [pollAds, 45000], trades: [pollTrades, 30000], out: [async () => { if (me) { await loadTrades('Outbound'); checkOutbound(); } }, 600000], done: [async () => { if (me) await loadTrades('Completed'); }, 240000], inv: [async () => { if (myId() && S.itemsAt) await loadInventory(myId(), true); }, 900000], hunt: [hunt, 2500] }, busy = {};
 async function run(n) { if (busy[n]) return busy[n]; return busy[n] = jobs[n][0]().then(() => emit('health', api.health), e => { emit('health', api.health); if (e.status === 401 && me) { me = null; emit('me', null); askLogin(); } }).finally(() => { delete busy[n]; }); }
 let asked = false;
 function askLogin() { if (asked || me) return; asked = true; openPane('https://www.roblox.com/login'); emit('toast', 'Roblox signed you out. Log in once and you are set again.'); }
@@ -206,34 +207,27 @@ async function start() {
   for (const n in jobs) every(jobs[n][1], () => run(n));
   let out = false; await Promise.all([run('items'), checkMe().then(m => { out = !m; }, () => {})]); if (out && login.had) setTimeout(askLogin, 1500); if (me && me.id !== cfg().userId) { store.set('settings', { ...store.get('settings', {}), userId: me.id, username: me.name }); emit('settings', cfg()); }
   setTimeout(checkUpdate, 8000); every(20 * 60000, () => checkUpdate()); every(15000, idleSwap);
-  await run('inv'); run('ads'); await run('trades'); run('done').then(() => run('out')); run('watch');
+  await run('inv'); run('ads'); await run('trades'); run('done').then(() => run('out'));
 }
 
 /* ---------- what the screen may ask for ---------- */
-const csv = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
 let booted = false;
 const handlers = {
-  boot: () => (booted || (booted = true, Boot?.loaded()), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, ...S.adStats }, watch: watch(), locked: locked(), worth: store.get('worth', []), ledger: store.get('ledger', []), changes: store.get('changes', []), prices: store.get('prices', {}), thumbs: Object.fromEntries(Object.entries(store.get('pics', {})).map(([k, v]) => [k, v[0]])), saved: store.get('saved', []), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null), problems }),
-  settings: p => { if (p.updateRepo && !Up.REPO.test(p.updateRepo)) delete p.updateRepo; const s = { ...store.get('settings', {}), ...p }; store.set('settings', s); if ('hotkey' in p) hotkey(); if ('radar' in p && p.radar) run('ads'); rematch(); emit('settings', cfg()); return cfg(); },
-  watch: w => { store.set('watch', w); rematch(); return w; }, locked: l => { store.set('locked', l); rematch(); return l; }, saved: l => store.set('saved', l.slice(0, 100)),
+  boot: () => (booted || (booted = true, Boot?.loaded()), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, ...S.adStats }, moves: { list: [...S.moves.values()], checked: S.checked }, done: done(), locked: locked(), ledger: store.get('ledger', []), thumbs: Object.fromEntries(Object.entries(store.get('pics', {})).map(([k, v]) => [k, v[0]])), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null), problems }),
+  settings: p => { if (p.updateRepo && !Up.REPO.test(p.updateRepo)) delete p.updateRepo; const s = { ...store.get('settings', {}), ...p }; store.set('settings', s); if ('hotkey' in p) hotkey(); if ('radar' in p && p.radar) run('ads'); rematch(); recheck(); if ('winPct' in p) { S.looked.clear(); addLeads([...S.ads.values()].map(a => ({ uid: a.uid, name: a.name, want: a.want.items, tags: a.want.tags, src: 'ad', at: a.ts }))); inboundLeads(S.trades.Inbound?.list || []); } emit('settings', cfg()); return cfg(); },
+  locked: l => { store.set('locked', l); rematch(); recheck(); return l; }, skip: uid => setDone(uid),
+  /* After you close Roblox: did an offer to this person really go out? */
+  sent: async uid => { if (!me) return false; const r = await api.trades('Outbound'), ok = (r.data || []).some(t => +t.user?.id === +uid && Date.now() - Date.parse(t.created) < 20 * 60000); if (ok) setDone(uid); return ok; },
   useName: async n => { const u = await api.findUser(String(n).trim()); if (!u) throw new Error('No Roblox account is called "' + n + '".'); const inv = await loadInventory(u.id, true); handlers.settings({ userId: u.id, username: u.name }); return { inv, name: u.name }; },
   person: async q => { q = String(q).trim(); const m = /users\/(\d+)/.exec(q); let u = m ? await api.user(m[1]) : await api.findUser(q); if (!u) throw new Error('No Roblox account is called "' + q + '".'); const [inv, can] = await Promise.all([loadInventory(u.id, false), me && me.id !== u.id ? api.canTrade(u.id).then(r => r?.canTrade ?? null, () => null) : null]); return { id: u.id, name: u.name, display: u.displayName, inv, can }; },
   trades: ({ type, more }) => loadTrades(type, more ? S.trades[type]?.next : null), refresh: async () => { await run('items'); await Promise.all(['inv', 'ads', 'trades'].map(run)); return true; },
-  prices, thumbs, itemPage, pane: ({ url, pick }) => openPane(url, pick), paneClose: closePane, paneBack: () => { if (paneAlive()) pane.webContents.navigationHistory.goBack(); }, paneReload: () => { if (paneAlive()) pane.webContents.reload(); },
+  thumbs, pane: ({ url, pick }) => openPane(url, pick), paneClose: closePane, paneBack: () => { if (paneAlive()) pane.webContents.navigationHistory.goBack(); }, paneReload: () => { if (paneAlive()) pane.webContents.reload(); },
   paneBounds: b => { if (paneAlive() && paneOn) pane.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); },
   signin: () => openPane('https://www.roblox.com/login'), signout: async () => { closePane(); await rbx.clearStorageData(); login.drop(); me = null; S.trades = {}; seenIn = null; emit('me', null); emit('trades', { type: 'Inbound', list: [] }); return true; },
-  problem: p => { report('Screen: ' + String(p?.where || '').slice(0, 80), String(p?.text || '').slice(0, 1200)); }, clearProblems: () => { problems.length = 0; store.set('problems', []); return []; }, count: ({ id, on }) => { const L = store.get('ledger', []); const x = L.find(x => x.id === id); if (x) x.count = !!on; store.set('ledger', L); return L; },
+  problem: p => { report('Screen: ' + String(p?.where || '').slice(0, 80), String(p?.text || '').slice(0, 1200)); }, clearProblems: () => { problems.length = 0; store.set('problems', []); return []; },
   updCheck: () => checkUpdate(true), updApply: () => applyUpdate(false), updRepo: r => { r = String(r).trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''); if (r && !Up.REPO.test(r)) throw new Error('Type it like yourname/tradefloor.'); handlers.settings({ updateRepo: r }); return checkUpdate(true); }, newsSeen: () => { store.set('news', null); },
-  copy: t => clipboard.writeText(String(t)), forget: id => { store.set('ledger', store.get('ledger', []).filter(x => x.id !== id)); return store.get('ledger', []); },
-  backup: async () => { const r = await dialog.showSaveDialog(win, { defaultPath: 'Tradefloor-backup.json' }); if (r.canceled) return null; const o = { app: 'tradefloor', v: 1 }; for (const k of ['settings', 'watch', 'locked', 'saved', 'ledger', 'worth', 'changes']) o[k] = store.get(k, null); fs.writeFileSync(r.filePath, JSON.stringify(o)); return r.filePath; },
-  restore: async () => { const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Tradefloor backup', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled) return null; return merge(JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'))); },
-  csv: async () => { const r = await dialog.showSaveDialog(win, { defaultPath: 'Tradefloor-ledger.csv' }); if (r.canceled) return null; const n = l => l.items.map(i => db.items[i.id]?.name || i.name).join(' + ') + (l.robux ? ' + ' + l.robux + ' Robux' : ''); fs.writeFileSync(r.filePath, '\ufeff' + [['Date', 'Partner', 'Gave', 'Got', 'Value gave', 'Value got', 'Profit', 'Estimated'], ...store.get('ledger', []).map(x => [new Date(x.ts).toISOString().slice(0, 10), x.partner.name, n(x.give), n(x.get), x.gave, x.got, x.got - x.gave, x.approx ? 'yes' : ''])].map(l => l.map(csv).join(',')).join('\r\n')); return r.filePath; },
+  copy: t => clipboard.writeText(String(t)),
 };
-/* Restoring adds the other computer's history to this one instead of replacing it. */
-function merge(b) {
-  if (b?.app !== 'tradefloor') throw new Error('That file is not a Tradefloor backup.'); const by = (a, c, k) => [...new Map([...(Array.isArray(c) ? c : []), ...a].map(x => [k(x), x])).values()];
-  store.set('ledger', by(store.get('ledger', []), b.ledger, x => x.id).sort((x, y) => y.ts - x.ts)); store.set('worth', by(store.get('worth', []), b.worth, x => x.uid + x.day).sort((x, y) => x.t - y.t)); store.set('saved', by(store.get('saved', []), b.saved, x => x.id)); store.set('watch', { ...b.watch, ...watch() }); store.set('locked', { ...b.locked, ...locked() }); store.set('settings', { ...b.settings, ...store.get('settings', {}) }); rematch(); return handlers.boot();
-}
 ipcMain.handle('call', async (e, m, a) => {
   if (e.sender !== win?.webContents || !Object.hasOwn(handlers, m)) return { error: 'Not allowed.' };
   try { return { ok: await handlers[m](a) }; } catch (x) { if (x instanceof TypeError || x instanceof ReferenceError || x instanceof RangeError) report('Request ' + m, x); return { error: x.message || String(x), status: x.status }; }
@@ -255,5 +249,5 @@ app.whenReady().then(async () => {
   { const was = store.get('ran', null); if (was && Up.newer(VERSION, was)) { let notes = []; try { notes = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8')).notes || []; } catch {} store.set('news', { version: VERSION, notes: notes.slice(0, 6).map(String) }); } store.set('ran', VERSION); } win.on('close', e => { if (!win.isMinimized() || win.getNormalBounds().width > 400) store.set('window', win.getNormalBounds()); if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadFile(path.join(__dirname, 'ui', 'index.html')); hotkey(); start();
-  if (globalThis.__tfTest) globalThis.__tfTest({ win, run, S, handlers, store, getPane: () => pane, rbx, checkUpdate, applyUpdate, VERSION, getDb: () => db, merge });
+  if (globalThis.__tfTest) globalThis.__tfTest({ win, run, S, handlers, store, getPane: () => pane, rbx, checkUpdate, applyUpdate, VERSION, getDb: () => db });
 });
