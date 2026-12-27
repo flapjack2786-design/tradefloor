@@ -1,10 +1,9 @@
 {
- "version": "5.3.0",
+ "version": "5.3.1",
  "engine": 45,
  "notes": [
-  "Everything happens inside the app",
-  "Your Roblox extensions from Chrome come with it",
-  "The next trade lines up as soon as you send"
+  "The page now stops at Make Offer",
+  "Tidier list and Settings"
  ],
  "files": {
   "assets/icon.icns": {
@@ -40,8 +39,8 @@
    "size": 1031
   },
   "lib/fill.js": {
-   "sha256": "c76e62a576da2c79f0f13321ded1614829aa260c7fb59ad05f0b15642b9befb1",
-   "size": 5423
+   "sha256": "5e398a6dcf781134a04f3dcecf57a8b2e03f074af316bf831628db6f5baeb818",
+   "size": 5742
   },
   "lib/login.js": {
    "sha256": "dca9605cd403a1fc1de903ef46bb1df4c4803ea83c7550528ef5b66bc1130cd4",
@@ -60,7 +59,7 @@
    "size": 34141
   },
   "package.json": {
-   "sha256": "0870b2de91ff7c5ae6d8890d22ca221a5fa8c288b313adbf156ad4a8a84cac12",
+   "sha256": "a1844ffda30ccfc71244827cc8a092b0d0a8451c8ffdd922d1e0120828f55bc1",
    "size": 180
   },
   "preload.js": {
@@ -92,12 +91,12 @@
    "size": 1580
   },
   "ui/style.css": {
-   "sha256": "a9f22025a1703e581eef51a99ea6cab5a9ae76fd36eb1d1e9f2df38232e68759",
-   "size": 12839
+   "sha256": "a204ed4817e5ce77c589f36c5644e9f13ec77e8d78825e125a3bcfc17fb7590f",
+   "size": 13176
   },
   "ui/ui.js": {
-   "sha256": "fd716e93a3313cabd508fe77331d4abb81d1e2cdcb160fc9e0c7a75040b35464",
-   "size": 41164
+   "sha256": "3070e8169e4989e82c1d6c7a0b3bbccd916ee1dc64d078f6f212b4d74dac35c1",
+   "size": 41169
   }
  }
 }
