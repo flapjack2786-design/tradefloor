@@ -39,7 +39,7 @@ async function fill(job) {
   /* Read back what is really in the trade and compare it with the plan. */
   const same = n => { const want = [...(n ? job.get : job.give)], got = slots(n); if (want.length !== got.length) return false; for (const g of got) { const i = want.findIndex(x => is(g, x)); if (i < 0) return false; want.splice(i, 1); } return true; };
   if (missing.length || !robux || !same(0) || !same(1)) { await type(0, 0); await type(1, 0); await empty(); return { state: 'failed', why: missing.length ? 'gone' : 'mismatch', missing }; }
-  const b = [...document.querySelectorAll('button')].find(b => /^make offer$/i.test(b.textContent.trim())); if (b) { b.style.outline = '3px solid #3BE386'; b.style.outlineOffset = '3px'; b.scrollIntoView({ block: 'center' }); }
+  const b = [...document.querySelectorAll('button')].find(b => /^make offer$/i.test(b.textContent.trim())); if (b) { b.style.outline = '3px solid #3BE386'; b.style.outlineOffset = '3px'; const show = () => { if (!moved && b.isConnected) b.scrollIntoView({ block: 'center' }); }; let moved = false; for (const n of ['wheel', 'pointerdown', 'keydown']) addEventListener(n, () => { moved = true; }, { once: true, passive: true }); show(); for (const t of [600, 1500, 3000]) setTimeout(show, t); } // extensions add rows late and push the button down
   return { state: 'ready' };
   }
 }
