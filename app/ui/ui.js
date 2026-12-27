@@ -28,24 +28,16 @@ const week = () => C.ledgerStats(D.ledger.filter(x => !D.me || !x.me || x.me ===
 function drawTop() { const w = worthNow(), g = week(), s = view !== 'deck'; $('#top').innerHTML = `${w ? `<b class="purse">${n0(w.value)}</b>` : '<b class="purse">Tradefloor</b>'}${w && D.me ? `<span class="${g > 0 ? 'win' : g < 0 ? 'loss' : 'soft'}">${sg(g)} this week</span>` : ''}<button class="prompt" data-a="palette">Check a trade, item or player</button>${D.me ? '' : '<button class="btn go" style="padding:9px 14px" data-a="signin">Sign in</button>'}<button class="lk" data-v="${s ? 'deck' : 'settings'}">${s ? 'Back to trades' : 'Settings'}</button>`; drawLive(); }
 function go(v) { view = v; const d = v === 'deck'; $('#deck').hidden = !d; $('#view').hidden = d; drawTop(); if (d) { drawFeed(); weigh(); } else { $('#view').scrollTop = 0; V[v](); } loadPics(); }
 
-const inChrome = () => D.chrome?.found && D.settings.tradeIn === 'chrome';
 const V = {
-  chrome() {
-    const c = D.chrome, st = (n, t, d, b) => `<div class="set"><span><b>${n}. ${t}</b><span class="soft">${d}</span></span>${b}</div>`;
-    $('#view').innerHTML = `<div class="pg set1"><h1>Trade in your own Chrome</h1><p class="soft">Your extensions and your Roblox login come with it. You only do this once.</p>
-    ${st(1, 'Pick your Chrome profile', 'Trades open in this one', `<span class="seg">${c.profiles.slice(0, 6).map(p => `<button class="pill" data-prof="${esc(p.dir)}" aria-pressed="${p.dir === c.profile}">${esc(p.name)}</button>`).join('') || 'Default'}</span>`)}
-    ${st(2, 'Open the extensions page', 'Turn on Developer mode, top right. If the page does not open, type chrome://extensions', '<button class="btn" data-a="chromeext">Open in Chrome</button>')}
-    ${st(3, 'Add Tradefloor Link', 'Drag the chrome-link folder onto that page. Or press Load unpacked and paste the address, which is copied for you', '<button class="btn" data-a="chromefolder">Show folder</button>')}
-    <div class="row wrap"><button class="btn go" data-a="chromeon">I added it</button><button class="btn" data-a="chromeoff">Use the window in this app instead</button></div></div>`;
-  },
   settings() {
     const s = D.settings, tog = (k, l, d) => `<label class="set"><span><b>${l}</b><span class="soft">${d}</span></span><input type="checkbox" data-s="${k}" ${s[k] ? 'checked' : ''}></label>`, w = +s.winPct, keep = Object.keys(D.locked).filter(it);
     $('#view').innerHTML = `<div class="pg set1"><h1>Settings</h1><div class="set"><span><b>${D.me ? esc(D.me.name) : s.username ? esc(s.username) : 'No account yet'}</b><span class="soft">${D.me ? 'Signed in' : 'Sign in to see trades people sent you'}</span></span>${D.me ? '<button class="btn" data-a="signout">Sign out</button>' : signBtn}</div>
     <div class="set"><span><b>Smallest win to show</b><span class="soft">Lower finds more trades and more people say yes</span></span><span class="seg">${[[1, '1%'], [3, '3%'], [8, '8%']].map(([n, l]) => `<button class="pill" data-win="${n}" aria-pressed="${w === n}">${l}</button>`).join('')}</span></div>
     ${tog('notify', 'Alerts', 'Only when someone offers you a win')}${tog('autoUpdate', 'Update by itself', 'You never have to do anything')}
-    ${D.chrome?.found ? `<div class="set"><span><b>Open trades in</b><span class="soft">${inChrome() ? 'Your Chrome, with your extensions' : 'The window in this app has no extensions'}</span></span><span class="seg"><button class="pill" data-v="chrome" aria-pressed="${inChrome()}">My Chrome</button><button class="pill" data-a="chromeoff" aria-pressed="${!inChrome()}">This app</button></span></div>` : ''}
+    ${tog('useExts', 'Use my Chrome extensions', D.exts.list.length ? D.exts.list.map(x => esc(x.name) + (x.ok ? '' : ' (cannot run here)')).join(', ') : s.useExts === false ? 'Off' : 'No Roblox extensions found in this Chrome profile')}
+    ${D.exts.profiles.length > 1 && s.useExts !== false ? `<div class="set"><span><b>Chrome profile</b><span class="soft">Where the extensions come from</span></span><span class="seg">${D.exts.profiles.slice(0, 6).map(p => `<button class="pill" data-prof="${esc(p.dir)}" aria-pressed="${p.dir === D.exts.profile}">${esc(p.name)}</button>`).join('')}</span></div>` : ''}
     ${keep.length ? `<div class="set"><span><b>Items you are keeping</b><span class="soft">Tap one to allow trading it again</span></span><span class="row">${keep.slice(0, 8).map(i => `<button data-unlock="${esc(i)}" aria-label="Allow trading ${esc(it(i).name)}" class="keep">${tile(i)}</button>`).join('')}</span></div>` : ''}
-    <p id="ups" class="soft" style="padding:0 4px">${updText()}</p>${D.problems?.length ? `<div class="set"><span><b>${D.problems.length} problem${D.problems.length > 1 ? 's' : ''} logged</b><span class="soft">Copy this and send it to Claude</span></span><button class="btn" data-a="report">Copy</button></div>` : ''}<p class="soft" style="padding:0 4px">Version ${esc(D.version)}</p></div>`;
+    <div class="set"><span><b>Version ${esc(D.version)}</b><span class="soft" id="ups">${updText()}</span></span><button class="btn" data-a="checkupd">Check for updates</button></div>${D.problems?.length ? `<div class="set"><span><b>${D.problems.length} problem${D.problems.length > 1 ? 's' : ''} logged</b><span class="soft">Copy this and send it to Claude</span></span><button class="btn" data-a="report">Copy</button></div>` : ''}</div>`;
   },
 };
 
@@ -87,7 +79,7 @@ function pickRow(k) {
   setWho({ id: x.uid, name: x.t ? x.t.partner.name : x.title }); weigh();
 }
 /* Done with this one: straight on to the next best. */
-function next() { const K = [...feedMap.keys()], i = Math.max(0, K.indexOf(U.sel)); drawFeed(); const n = [...feedMap.keys()]; U.sel = null; if (n.length) pickRow(n[Math.min(i, n.length - 1)]); else { A.clear(); U.quiet = false; } }
+function next() { const at = [...feedMap.keys()].indexOf(U.sel); drawFeed(); const n = [...feedMap.keys()], i = at < 0 ? Math.max(0, n.findIndex(k => feedMap.get(k).act === 'send')) : Math.min(at, n.length - 1); U.sel = null; if (n.length) pickRow(n[i]); else { A.clear(); U.quiet = false; } }
 
 
 /* ---------- the trade ---------- */
@@ -150,11 +142,10 @@ function sheet() {
 const A = {
   signin: () => call('signin'), signout: () => call('signout'), palette: () => pal(true), closeitem: closeSheet, report: async () => { await call('copy', JSON.stringify(D.problems, null, 1)); await call('clearProblems'); D.problems = []; toast('Copied. Paste it to Claude.'); V.settings(); },
   usename: async () => { const n = $('#uname')?.value.trim(); if (!n) return; toast('Loading ' + n + '…'); const r = await call('useName', n); D.inv = r.inv; D.settings.username = r.name; toast(`Loaded ${r.inv.copies.length} items.`); document.activeElement?.blur(); drawTop(); drawFeed(); if (view === 'deck') { auto(); weigh(); } },
-  send: () => { if (!U.who?.id) return toast('Pick a player first.'); const x = feedMap.get(U.sel), rev = x?.t && !U.dirty; if (D.chrome?.found && !D.settings.tradeIn) return go('chrome'); U.fill = null; U.pick = { give: [...U.give], get: [...U.get], giveR: U.giveR, getR: U.getR, uid: U.who.id, k: U.sel, rev }; const f = rev ? null : { uid: U.who.id, give: [...U.give], get: [...U.get], giveR: U.giveR, getR: U.getR };
-    if (inChrome()) return call('chromeTrade', { url: rev ? 'https://www.roblox.com/trades' : `https://www.roblox.com/users/${+U.who.id}/trade`, fill: f }).then(() => toast(rev ? 'Opened in Chrome.' : 'Opened in Chrome. Your next trade loads here after you send it.')); return call('pane', { url: rev ? 'https://www.roblox.com/trades' : `https://www.roblox.com/users/${+U.who.id}/trade`, pick: { ids: U.give.concat(U.get), user: rev ? U.who.id : null, fill: f } }); },
+  send: () => { if (!U.who?.id) return toast('Pick a player first.'); const x = feedMap.get(U.sel), rev = x?.t && !U.dirty; U.fill = null; U.pick = { give: [...U.give], get: [...U.get], giveR: U.giveR, getR: U.getR, uid: U.who.id, k: U.sel, rev }; const f = rev ? null : { uid: U.who.id, give: [...U.give], get: [...U.get], giveR: U.giveR, getR: U.getR }; return call('pane', { url: rev ? 'https://www.roblox.com/trades' : `https://www.roblox.com/users/${+U.who.id}/trade`, pick: { ids: U.give.concat(U.get), user: rev ? U.who.id : null, fill: f } }); },
   skip: () => { const x = feedMap.get(U.sel); if (!x) return A.clear(); U.gone.add(x.k); if (!x.t) { D.done[x.uid] = Date.now(); call('skip', x.uid, true).catch(() => {}); } next(); },
   edit: () => { U.edit = !U.edit; weigh(); }, clear: () => { Object.assign(U, { give: [], get: [], giveR: 0, getR: 0, sel: null, dirty: false, quiet: true, edit: false }); setWho(null); drawFeed(); weigh(); },
-  chromeext: () => call('chromeExt'), chromefolder: async () => { await call('chromeFolder'); toast('Address copied.'); }, chromeon: async () => { D.settings = await call('settings', { tradeIn: 'chrome' }); go('deck'); toast('Done. Press Trade to try it.'); }, chromeoff: async () => { D.settings = await call('settings', { tradeIn: 'app' }); go(view === 'settings' ? 'settings' : 'deck'); },
+  checkupd: async b => { b.disabled = true; try { D.update = await call('updCheck'); toast({ current: 'You have the newest version.', ready: 'Update downloaded. Press Restart now.' }[D.update.state] || D.update.message || 'Checked.'); } finally { b.disabled = false; } keepView(); }, nexttrade: () => { U.fill = null; return A.send(); },
   gone: async () => { U.pick = null; await call('paneClose'); go('deck'); A.skip(); }, updnow: () => call('updApply'), dockback: () => call('paneBack'), dockreload: () => call('paneReload'),
   dockclose: async () => { const p = U.pick; await call('paneClose'); if (!p || !D.me) return; if (p.rev) return call('trades', { type: feedMap.get(p.k)?.act === 'cancel' ? 'Outbound' : 'Inbound' }, true).catch(() => {}); if (await call('sent', p.uid, true).catch(() => false)) { D.done[p.uid] = Date.now(); toast('Sent. Here is your next one.'); if (U.sel === p.k) next(); else drawFeed(); } },
 };
@@ -169,7 +160,7 @@ document.addEventListener('click', async e => {
     if (d.a) return await A[d.a]?.(b); if (d.v) return go(d.v); if (d.pal) return palRun(+d.pal);
     if (d.add) return addTo(d.add[0], d.add.slice(1)); if (d.rm) { const l = d.rm[0] === 'g' ? U.give : U.get; l.splice(+d.rm.slice(1), 1); U.dirty = true; U.quiet = true; U.edit = true; return weigh(); } if (d.opt) return useDot(optL[+d.opt]); if (d.f) return pickRow(d.f);
     if (d.gt) { U.getTab = d.gt; hands(); return drawOpts(); } if (d.win) { D.settings = await call('settings', { winPct: +d.win, lossPct: -Math.min(3, +d.win) }); return keepView(); }
-    if (d.prof) { D.settings = await call('settings', { chromeProfile: d.prof }); D.chrome = await call('chrome'); return keepView(); }
+    if (d.prof) { D.settings = await call('settings', { chromeProfile: d.prof }); D.exts = await call('exts'); return keepView(); }
     if (d.unlock) { delete D.locked[d.unlock]; await call('locked', D.locked); return keepView(); }
   } catch (x) { if (!x.error) { __problem('click ' + JSON.stringify(d), x.stack || String(x)); toast('That did not work. It was logged in Settings.'); } if (b.isConnected) b.disabled = false; }
 });
@@ -178,7 +169,7 @@ document.addEventListener('change', async e => {
   if (!D) return; const t = e.target; try {
   if (t.id === 'gR' || t.id === 'rR') { U[t.id === 'gR' ? 'giveR' : 'getR'] = Math.max(0, Math.min(1e9, Math.floor(+t.value || 0))); U.dirty = true; setTimeout(weigh); return; }
   if (t.id === 'lOn' && U.pin) { if (t.checked) D.locked[U.pin] = 1; else delete D.locked[U.pin]; await call('locked', D.locked); return; }
-  if (t.dataset.s) { D.settings = await call('settings', { [t.dataset.s]: t.checked }); } } catch (x) { if (!x.error) throw x; }
+  if (t.dataset.s) { D.settings = await call('settings', { [t.dataset.s]: t.checked }); if (t.dataset.s === 'useExts') { D.exts = await call('exts'); keepView(); } } } catch (x) { if (!x.error) throw x; }
 });
 
 /* ---------- search: start typing anywhere ---------- */
@@ -213,12 +204,12 @@ document.addEventListener('keydown', e => {
 let dockOn = false; function sizeDock(hide) { const r = $('#dockhole').getBoundingClientRect(); call('paneBounds', hide ? { x: 0, y: 0, width: 0, height: 0 } : { x: r.x, y: r.y, width: r.width, height: r.height }, true); }
 new ResizeObserver(() => dockOn && sizeDock(!$('#palette').hidden)).observe($('#dockhole'));
 let dockP = null;
-const fillText = () => { const f = U.fill, nm = f?.missing?.length ? f.missing.map(m => it(m.id)?.name).join(' and ') : ''; return U.pick?.rev ? '<span class="soft">Check it on the page, then Close for the next one.</span>' : f?.state === 'ready' ? '<b class="win">Items are in. Check them, then press Make Offer.</b>' : f?.state === 'failed' ? `<b class="loss">${nm ? esc(nm) + (f.missing.length > 1 ? ' are' : ' is') + ' no longer available, so nothing was added.' : 'The items could not be added. Add the ones outlined in green yourself.'}</b><button class="btn" data-a="gone">Next trade</button>` : '<span class="soft">Putting your items in…</span>'; };
+const fillText = () => { const f = U.fill, nm = f?.missing?.length ? f.missing.map(m => it(m.id)?.name).join(' and ') : ''; return U.pick?.rev && f?.state !== 'sent' ? '<span class="soft">Check it on the page, then Close for the next one.</span>' : f?.state === 'sent' ? `<b class="win">Sent.</b>${feedMap.get(U.sel)?.act === 'send' ? '<button class="btn go" data-a="nexttrade">Fill the next trade</button>' : ''}` : f?.state === 'ready' ? '<b class="win">Items are in. Check them, then press Make Offer.</b>' : f?.state === 'failed' ? `<b class="loss">${nm ? esc(nm) + (f.missing.length > 1 ? ' are' : ' is') + ' no longer available, so nothing was added.' : 'The items could not be added. Add the ones outlined in green yourself.'}</b><button class="btn" data-a="gone">Next trade</button>` : '<span class="soft">Putting your items in…</span>'; };
 function dock(p) { dockP = p;
   const was = dockOn; dockOn = p.open; $('#dock').hidden = !p.open; document.body.classList.toggle('docked', p.open); if (!p.open) { U.pick = null; return; }
   const k = U.pick, L = k, onTrade = L && /\/trade/.test(p.url || ''), g = (l, a, r) => `<div class="row"><span class="soft" style="width:38px">${l}</span><span class="pics">${a.map(i => `<span class="row flag" style="gap:6px">${tile(i)}${esc(it(i)?.name || 'Unknown item')}</span>`).join('')}${r ? `<span class="flag">${n0(r)} Robux</span>` : ''}</span></div>`;
   let host = ''; try { host = new URL(p.url).host + new URL(p.url).pathname; } catch {}
-  $('#dockbar').innerHTML = `<div class="row"><button class="btn" data-a="dockback">Back</button><button class="btn" data-a="dockreload">Reload</button><span class="grow cut soft">${p.error ? `<span class="loss">${esc(p.error)}</span>` : p.loading ? 'Loading…' : esc(host)}</span><button class="btn" data-a="dockclose">Close</button></div>${onTrade ? g('Give', L.give, L.giveR) + g('Get', L.get, L.getR) + fillText() : ''}`;  requestAnimationFrame(() => sizeDock(!$('#palette').hidden)); loadPics();
+  $('#dockbar').innerHTML = `<div class="row"><button class="btn" data-a="dockback">Back</button><button class="btn" data-a="dockreload">Reload</button><span class="grow cut soft">${p.error ? `<span class="loss">${esc(p.error)}</span>` : p.loading ? 'Loading…' : esc(host)}</span><button class="btn" data-a="dockclose">Close</button></div>${onTrade ? g('Give', L.give, L.giveR) + g('Get', L.get, L.getR) + fillText() : U.fill?.state === 'sent' ? `<div class="row">${fillText()}</div>` : ''}`;  requestAnimationFrame(() => sizeDock(!$('#palette').hidden)); loadPics();
 }
 
 /* ---------- live updates: redraw only what changed, never while you type ---------- */
@@ -229,7 +220,7 @@ tf.on((c, d) => {
   if (c === 'items') { D.items = d.items; D.at = d.at; drawTop(); deckUp(1, 1); } if (c === 'inv') { D.inv = d; drawTop(); deckUp(1, 1); }
   if (c === 'me') { D.me = d; if (!d) D.trades = {}; drawTop(); deckUp(1); if (view === 'settings') keepView(); }
   if (c === 'trades') { D.trades[d.type] = d; if (!d.loading) deckUp(1); } if (c === 'ads') { D.ads = d; deckUp(1); }
-  if (c === 'moves') { const n = JSON.stringify(d.list), same = n === D.movesKey; D.moves = d; D.movesKey = n; drawLive(); if (!same || !feedMap.size) deckUp(1); } if (c === 'done') D.done = d; if (c === 'sent') { D.done[d] = Date.now(); toast('Sent. Here is your next one.'); if (view === 'deck' && U.who?.id === d) next(); else deckUp(1); } if (c === 'on') { D.on = d; deckUp(1, 1); } if (c === 'fill') { U.fill = d; if (dockP?.open) dock(dockP); }
+  if (c === 'moves') { const n = JSON.stringify(d.list), same = n === D.movesKey; D.moves = d; D.movesKey = n; drawLive(); if (!same || !feedMap.size) deckUp(1); } if (c === 'done') D.done = d; if (c === 'exts') { D.exts = d; if (view === 'settings') keepView(); } if (c === 'sent') { D.done[d] = Date.now(); if (view === 'deck' && U.who?.id === d) next(); else deckUp(1); if (dockP?.open) { U.pick = null; U.fill = { state: 'sent' }; dock(dockP); } else toast('Sent. Here is your next one.'); } if (c === 'on') { D.on = d; deckUp(1, 1); } if (c === 'fill') { U.fill = d; if (dockP?.open) dock(dockP); }
   if (c === 'update') { D.update = d; drawLive(); const e = $('#ups'); if (e) e.innerHTML = updText(); } if (c === 'problems') { D.problems = d; drawLive(); }
   if (c === 'ledger') { D.ledger = d; drawTop(); } if (c === 'settings') { D.settings = d; theme(); deckUp(1, 1); }
   if (c === 'health') { D.health = d; drawLive(); } if (c === 'pane') dock(d); if (c === 'toast') toast(d);
