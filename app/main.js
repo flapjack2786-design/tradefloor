@@ -1,7 +1,7 @@
 'use strict';
 const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, Notification, globalShortcut, clipboard, Menu, safeStorage, screen } = require('electron');
 const path = require('path'), fs = require('fs');
-const Core = require('./lib/core.js'), makeApi = require('./lib/api.js'), makeStore = require('./lib/store.js'), keepLogin = require('./lib/login.js'), fillCode = require('./lib/fill.js'), Chrome = require('./lib/chrome.js');
+const Core = require('./lib/core.js'), makeApi = require('./lib/api.js'), makeStore = require('./lib/store.js'), keepLogin = require('./lib/login.js'), fillCode = require('./lib/fill.js'), Ext = require('./lib/ext.js');
 
 if (process.platform === 'win32') app.setAppUserModelId(process.execPath);
 const VERSION = require('./package.json').version, Boot = globalThis.__tfBoot, Up = require('./lib/updates.js');
@@ -18,7 +18,7 @@ const alive = () => win && !win.isDestroyed(), paneAlive = () => pane && pane.we
 const every = (ms, f) => setInterval(() => { if (!quitting && alive()) try { f(); } catch (e) { report('Timer', e); } }, ms);
 let login, win, pane, paneOn = false, store, api, rbx, db = { items: {}, alias: {} }, me = null, quitting = false, pick = null;
 const S = { itemsAt: 0, adsAt: 0, inv: null, trades: {}, ads: new Map(), hits: [], adStats: { seen: 0, last: 0 }, moves: new Map(), leads: [], looked: new Map(), checked: 0, on: {} };
-const DEF = { ...Core.DEFAULTS, radar: true, notify: true, notifyTrades: true, notifyAds: true, adMinPct: 3, adMinValue: 0, username: '', userId: null, effects: 'full', updateRepo: 'flapjack2786-design/tradefloor', autoUpdate: true, hotkey: 'CommandOrControl+Shift+Y' };
+const DEF = { ...Core.DEFAULTS, radar: true, notify: true, notifyTrades: true, notifyAds: true, useExts: true, chromeProfile: '', adMinPct: 3, adMinValue: 0, username: '', userId: null, effects: 'full', updateRepo: 'flapjack2786-design/tradefloor', autoUpdate: true, hotkey: 'CommandOrControl+Shift+Y' };
 const cfg = () => { const s = store.get('settings', {}); return { ...DEF, ...s, demandAdj: { ...DEF.demandAdj, ...s.demandAdj }, trendAdj: { ...DEF.trendAdj, ...s.trendAdj }, ranges: { ...DEF.ranges, ...s.ranges } }; };
 const emit = (ch, d) => { try { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('ev', ch, d); } catch {} };
 const myId = () => me?.id || cfg().userId || null;
@@ -188,16 +188,21 @@ async function fillTrade() {
   try { r = await pane.webContents.executeJavaScriptInIsolatedWorld(991, [{ code: fillCode(jobOf(p.fill)) }]); } catch { r = { state: 'elsewhere' }; }
   p.busy = false; if (pick !== p) return; if (r.state !== 'elsewhere') p.done = true; if (r.state === 'failed' && r.why !== 'gone') report('Fill trade', new Error(r.why + ' ' + JSON.stringify(r.missing || []))); emit('fill', r);
 }
-/* The same thing in your own Chrome, through the Tradefloor Link extension. */
-const linkDir = () => path.join(app.getPath('userData'), 'chrome-link');
-function linkKey() { let k = store.get('linkKey', null); if (!k) store.set('linkKey', k = require('crypto').randomBytes(32).toString('hex')); return k; }
-const chromeInfo = () => { const c = Chrome.info(), want = cfg().chromeProfile; return { found: !!c.exe, profiles: c.profiles, profile: c.profiles.some(p => p.dir === want) ? want : c.last, folder: linkDir() }; };
-async function openChrome(url) { const c = Chrome.info(); if (!c.exe) throw new Error('Chrome was not found on this computer.'); return (globalThis.__tfOpen || Chrome.open)(c.exe, chromeInfo().profile, url); }
-let waiting = null;
-async function watchSent() { const w = waiting; if (!w) return; if (Date.now() > w.until) { waiting = null; return; } if (await handlers.sent(w.uid)) { if (waiting === w) waiting = null; emit('sent', w.uid); } }
+/* ---------- your Chrome extensions, inside the app's Roblox page ---------- */
+let extAt = { profiles: [], profile: '', list: [] }, extRun = null;
+const extHost = () => rbx.extensions || rbx;
+function loadExts() { return extRun = (extRun || Promise.resolve()).then(async () => {
+  const c = cfg(), ps = Ext.profiles(globalThis.__tfChrome || Ext.DATA), p = Ext.choose(ps, c.chromeProfile), H = extHost(), list = [];
+  for (const e of H.getAllExtensions()) H.removeExtension(e.id);
+  for (const x of c.useExts === false || !p ? [] : p.list) try { await H.loadExtension(x.path); list.push({ name: x.name, ok: true }); } catch (e) { list.push({ name: x.name, ok: false }); }
+  extAt = { profiles: ps.map(x => ({ dir: x.dir, name: x.name, n: x.list.length })), profile: p?.dir || '', list }; emit('exts', extAt); return extAt;
+}).catch(e => { report('Extensions', e); return extAt; }); }
+/* Roblox answered yes to your offer: mark it done and line up the next one. */
+function watchSends() { rbx.webRequest.onCompleted({ urls: ['https://trades.roblox.com/*'] }, d => { if (d.method === 'POST' && d.statusCode === 200 && /\/trades\/send\/?$/.test(new URL(d.url).pathname) && pane && d.webContentsId === pane.webContents.id && pick?.fill) sentNow(pick.fill.uid); }); }
+function sentNow(uid) { setDone(uid); emit('sent', uid); setTimeout(() => run('out'), 4000); }
 async function afterLogin() { const was = me?.id; await checkMe().catch(() => {}); if (me && me.id !== was) { const s = store.get('settings', {}); store.set('settings', { ...s, userId: me.id, username: me.name }); S.trades = {}; seenIn = null; emit('settings', cfg()); await loadInventory(me.id, true).then(rematch).catch(e => emit('toast', e.message)); run('trades'); run('done'); } }
-function openPane(url, p) {
-  if (!okHost(url)) throw new Error('That page is not on Roblox or Rolimon\'s.'); makePane(); pick = p || null;
+async function openPane(url, p) {
+  if (!okHost(url)) throw new Error('That page is not on Roblox or Rolimon\'s.'); makePane(); pick = p || null; await Promise.race([extRun, new Promise(r => setTimeout(r, 4000))]);
   if (!paneOn) { win.contentView.addChildView(pane); paneOn = true; } pane.webContents.loadURL(url).catch(() => {}); emit('pane', { open: true, url, loading: true });
 }
 function closePane() { if (paneOn && alive()) { win.contentView.removeChildView(pane); paneOn = false; pick = null; if (paneAlive()) pane.webContents.loadURL('about:blank').catch(() => {}); } emit('pane', { open: false }); }
@@ -221,7 +226,7 @@ let awayAt = 0;
 const idleSwap = () => { const away = !win.isFocused(); awayAt = away ? awayAt || Date.now() : 0; if (upd.state === 'ready' && cfg().autoUpdate && !paneOn && away && Date.now() - awayAt > 60000) applyUpdate(true, win.isMinimized()); };
 
 /* ---------- schedule ---------- */
-const jobs = { items: [loadItems, 180000], ads: [pollAds, 30000], trades: [pollTrades, 30000], out: [async () => { if (me) { await loadTrades('Outbound'); checkOutbound(); } }, 600000], done: [async () => { if (me) await loadTrades('Completed'); }, 240000], inv: [async () => { if (myId() && S.itemsAt) await loadInventory(myId(), true); }, 900000], hunt: [hunt, 2500], online: [pollOnline, 25000], sent: [watchSent, 8000] }, busy = {};
+const jobs = { items: [loadItems, 180000], ads: [pollAds, 30000], trades: [pollTrades, 30000], out: [async () => { if (me) { await loadTrades('Outbound'); checkOutbound(); } }, 600000], done: [async () => { if (me) await loadTrades('Completed'); }, 240000], inv: [async () => { if (myId() && S.itemsAt) await loadInventory(myId(), true); }, 900000], hunt: [hunt, 2500], online: [pollOnline, 25000] }, busy = {};
 async function run(n) { if (busy[n]) return busy[n]; return busy[n] = jobs[n][0]().then(() => emit('health', api.health), e => { emit('health', api.health); if (e.status === 401 && me) { me = null; emit('me', null); askLogin(); } }).finally(() => { delete busy[n]; }); }
 let asked = false;
 function askLogin() { if (asked || me) return; asked = true; openPane('https://www.roblox.com/login'); emit('toast', 'Roblox signed you out. Log in once and you are set again.'); }
@@ -229,14 +234,14 @@ async function start() {
   const c = store.get('items', null); if (c?.raw) try { db = Core.parseItems(...c.raw); S.itemsAt = c.at; } catch {} const i = store.get('inv', null); if (i && i.uid === cfg().userId) S.inv = i;
   for (const n in jobs) every(jobs[n][1], () => run(n));
   let out = false; await Promise.all([run('items'), checkMe().then(m => { out = !m; }, () => {})]); if (out && login.had) setTimeout(askLogin, 1500); if (me && me.id !== cfg().userId) { store.set('settings', { ...store.get('settings', {}), userId: me.id, username: me.name }); emit('settings', cfg()); }
-  setTimeout(checkUpdate, 8000); every(20 * 60000, () => checkUpdate()); every(15000, idleSwap);
+  setTimeout(checkUpdate, 8000); every(2 * 60000, () => checkUpdate()); every(15000, idleSwap);
   await run('inv'); run('ads'); await run('trades'); run('done').then(() => run('out'));
 }
 
 /* ---------- what the screen may ask for ---------- */
 let booted = false;
 const handlers = {
-  boot: () => (booted || (booted = true, Boot?.loaded()), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, act: active(), ...S.adStats }, on: S.on, chrome: chromeInfo(), moves: { list: [...S.moves.values()], checked: S.checked }, done: done(), locked: locked(), ledger: store.get('ledger', []), thumbs: Object.fromEntries(Object.entries(store.get('pics', {})).map(([k, v]) => [k, v[0]])), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null), problems }),
+  boot: () => (booted || (booted = true, Boot?.loaded()), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, act: active(), ...S.adStats }, on: S.on, exts: extAt, moves: { list: [...S.moves.values()], checked: S.checked }, done: done(), locked: locked(), ledger: store.get('ledger', []), thumbs: Object.fromEntries(Object.entries(store.get('pics', {})).map(([k, v]) => [k, v[0]])), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null), problems }),
   settings: p => { if (p.updateRepo && !Up.REPO.test(p.updateRepo)) delete p.updateRepo; const s = { ...store.get('settings', {}), ...p }; store.set('settings', s); if ('hotkey' in p) hotkey(); if ('radar' in p && p.radar) run('ads'); rematch(); recheck(); if ('winPct' in p) { S.looked.clear(); addLeads([...S.ads.values()].map(a => ({ uid: a.uid, name: a.name, want: a.want.items, tags: a.want.tags, src: 'ad', at: a.ts }))); inboundLeads(S.trades.Inbound?.list || []); } emit('settings', cfg()); return cfg(); },
   locked: l => { store.set('locked', l); rematch(); recheck(); return l; }, skip: uid => setDone(uid),
   /* After you close Roblox: did an offer to this person really go out? */
@@ -244,8 +249,7 @@ const handlers = {
   useName: async n => { const u = await api.findUser(String(n).trim()); if (!u) throw new Error('No Roblox account is called "' + n + '".'); const inv = await loadInventory(u.id, true); handlers.settings({ userId: u.id, username: u.name }); return { inv, name: u.name }; },
   person: async q => { q = String(q).trim(); const m = /users\/(\d+)/.exec(q); let u = m ? await api.user(m[1]) : await api.findUser(q); if (!u) throw new Error('No Roblox account is called "' + q + '".'); const [inv, can] = await Promise.all([loadInventory(u.id, false), me && me.id !== u.id ? api.canTrade(u.id).then(r => r?.canTrade ?? null, () => null) : null]); return { id: u.id, name: u.name, display: u.displayName, inv, can }; },
   trades: ({ type, more }) => loadTrades(type, more ? S.trades[type]?.next : null), refresh: async () => { await run('items'); await Promise.all(['inv', 'ads', 'trades'].map(run)); return true; },
-  chrome: () => chromeInfo(), chromeFolder: async () => { Chrome.prepare(path.join(__dirname, 'lib'), path.join(__dirname, 'lib', 'fill.js'), linkDir(), linkKey()); clipboard.writeText(linkDir()); shell.showItemInFolder(linkDir()); return true; }, chromeExt: () => openChrome('chrome://extensions/'),
-  chromeTrade: async ({ url, fill }) => { if (!okHost(url)) throw new Error('That page is not on Roblox.'); await openChrome(url + (fill ? Chrome.sign(jobOf(fill), linkKey()) : '')); waiting = fill ? { uid: fill.uid, until: Date.now() + 10 * 60000 } : null; return true; },
+  exts: () => loadExts(),
   thumbs, pane: ({ url, pick }) => openPane(url, pick), paneClose: closePane, paneBack: () => { if (paneAlive()) pane.webContents.navigationHistory.goBack(); }, paneReload: () => { if (paneAlive()) pane.webContents.reload(); },
   paneBounds: b => { if (paneAlive() && paneOn) pane.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); },
   signin: () => openPane('https://www.roblox.com/login'), signout: async () => { closePane(); await rbx.clearStorageData(); login.drop(); me = null; S.trades = {}; seenIn = null; emit('me', null); emit('trades', { type: 'Inbound', list: [] }); return true; },
@@ -273,6 +277,6 @@ app.whenReady().then(async () => {
   win.once('ready-to-show', () => process.argv.includes('--small') ? win.minimize() : process.argv.includes('--quiet') ? win.showInactive() : win.show()); win.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') Boot?.fail('Window crashed: ' + d.reason); });
   { const was = store.get('ran', null); if (was && Up.newer(VERSION, was)) { let notes = []; try { notes = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8')).notes || []; } catch {} store.set('news', { version: VERSION, notes: notes.slice(0, 6).map(String) }); } store.set('ran', VERSION); } win.on('close', e => { if (!win.isMinimized() || win.getNormalBounds().width > 400) store.set('window', win.getNormalBounds()); if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.loadFile(path.join(__dirname, 'ui', 'index.html')); hotkey(); try { Chrome.prepare(path.join(__dirname, 'lib'), path.join(__dirname, 'lib', 'fill.js'), linkDir(), linkKey()); } catch (e) { report('Chrome link', e); } start();
-  if (globalThis.__tfTest) globalThis.__tfTest({ win, run, S, handlers, store, getPane: () => pane, rbx, checkUpdate, applyUpdate, VERSION, getDb: () => db });
+  win.loadFile(path.join(__dirname, 'ui', 'index.html')); hotkey(); watchSends(); loadExts(); start();
+  if (globalThis.__tfTest) globalThis.__tfTest({ sentNow, win, run, S, handlers, store, getPane: () => pane, rbx, checkUpdate, applyUpdate, VERSION, getDb: () => db });
 });
