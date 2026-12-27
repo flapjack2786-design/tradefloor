@@ -13,6 +13,13 @@ async function fill(job) {
   const slots = n => [...(offer(n)?.querySelectorAll('.trade-request-item') || [])].filter(e => !/blank-item|draggable-border/.test(e.className));
   const empty = async () => { for (const n of [0, 1]) for (let i = 0; i < 8 && slots(n).length; i++) { const c = slots(n).length; slots(n)[0].querySelector('.trade-request-item-remove')?.click(); await until(() => slots(n).length < c, 1500); } };
   const type = async (n, v) => { const i = offer(n)?.querySelector('input'); if (!i) return !v; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v ? String(v) : ''); i.dispatchEvent(new Event('input', { bubbles: true })); await wait(150); return (+String(i.value).replace(/\D/g, '') || 0) === (v || 0); };
+  /* While a tap is being made, a picture's link may never open the item's own page. */
+  let tapping = false; const hold = e => { if (tapping) e.preventDefault(); }; window.addEventListener('click', hold);
+  const tap = e => { tapping = true; try { e.click(); } finally { tapping = false; } };
+  /* Taps the picture first. If Roblox does not take it, tries the other parts of the card. */
+  const add = async (n, c) => { const had = slots(n).length, spots = [...new Set([c.querySelector('.item-card-thumb-container img'), c.querySelector('img'), c.querySelector('.item-card-thumb-container'), c.querySelector('.item-card-name'), c.querySelector('a.item-card-link'), c.firstElementChild, c])].filter(Boolean); for (const s of spots) { if (!c.isConnected || slots(n).length > had) break; tap(s); if (await until(() => slots(n).length > had, 1200)) return true; } return slots(n).length > had; };
+  try { return await run(); } finally { window.removeEventListener('click', hold); }
+  async function run() {
   if (!here()) return { state: 'elsewhere' };
   if (!await until(() => offer(1) && cards(0).length && cards(1).length, 20000)) return { state: 'failed', why: 'page' };
   await wait(250); await empty(); const missing = [];
@@ -21,7 +28,7 @@ async function fill(job) {
     for (let turn = 0; need.length && turn < 120 && Date.now() < end; turn++) {
       for (let i = need.length - 1; i >= 0; i--) {
         const c = cards(n).find(c => !c.classList.contains('is-unavailable') && is(c, need[i])); if (!c) continue; if (!here()) return { state: 'elsewhere' };
-        const had = slots(n).length; (c.querySelector('.item-card-thumb-container img') || c.querySelector('img') || c.querySelector('.item-card-name') || c.firstElementChild).click(); if (await until(() => slots(n).length > had, 2500)) need.splice(i, 1);
+        if (await add(n, c)) need.splice(i, 1);
       }
       if (!need.length) break; const next = () => panel(n)?.querySelector('.trade-inventory-pager button[aria-label="Next"]:not([disabled])'); if (!await until(next, 900)) break;
       const was = page(n); next().click(); if (!await until(() => cards(n).length && page(n) !== was, 6000)) break;
@@ -34,5 +41,6 @@ async function fill(job) {
   if (missing.length || !robux || !same(0) || !same(1)) { await type(0, 0); await type(1, 0); await empty(); return { state: 'failed', why: missing.length ? 'gone' : 'mismatch', missing }; }
   const b = [...document.querySelectorAll('button')].find(b => /^make offer$/i.test(b.textContent.trim())); if (b) { b.style.outline = '3px solid #3BE386'; b.style.outlineOffset = '3px'; b.scrollIntoView({ block: 'center' }); }
   return { state: 'ready' };
+  }
 }
 if (typeof module === 'object') module.exports = job => `(${fill})(${JSON.stringify(job)})`;
