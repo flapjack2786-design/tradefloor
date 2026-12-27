@@ -1,7 +1,7 @@
 {
   "name": "tradefloor",
   "productName": "Tradefloor",
-  "version": "5.3.0",
+  "version": "5.3.1",
   "description": "Finds your next profitable Roblox trade",
   "main": "boot.js",
   "private": true
