@@ -1,10 +1,10 @@
 {
- "version": "5.1.0",
+ "version": "5.3.0",
  "engine": 45,
  "notes": [
-  "Most active traders first",
-  "Your items are filled in for you",
-  "Trades open in your own Chrome with your extensions"
+  "Everything happens inside the app",
+  "Your Roblox extensions from Chrome come with it",
+  "The next trade lines up as soon as you send"
  ],
  "files": {
   "assets/icon.icns": {
@@ -27,29 +27,21 @@
    "sha256": "87f41b149c139328fda440fe74809205550009cb4fe8c400bbe6bf75642bd8ca",
    "size": 6023
   },
-  "lib/chrome.js": {
-   "sha256": "bff3beace60ac5cab742aff7fb9f9c52c223bdf718bc29d94f408a24efadba8e",
-   "size": 2671
-  },
   "lib/core.js": {
    "sha256": "eaeac9cd11862b4e0e65a8afe5e35ffb8da3b82a422674ffb31c1b419a2b9cf9",
    "size": 19076
+  },
+  "lib/ext.js": {
+   "sha256": "d3ca0324c735af8f2881c90da5ac0eb0ac2818646eb36374b52ec556f2647805",
+   "size": 3600
   },
   "lib/files.js": {
    "sha256": "83a34b290bf5688cf2306c288dbc1f79f052d838194db456c7b15be777145db9",
    "size": 1031
   },
   "lib/fill.js": {
-   "sha256": "49e78745851ca3c264c65515afed5f6031150ee3ad4894e0d8010d899c52e12c",
-   "size": 4622
-  },
-  "lib/link-manifest.json": {
-   "sha256": "92916583a917b71345ed4aa84a2806e2717048fa7a297a31cbd8ef0c80184b0e",
-   "size": 387
-  },
-  "lib/link.js": {
-   "sha256": "f79b15ca519f4cd85cea640309352e5032872e9d7d930ea06dce026c5516e2ca",
-   "size": 2267
+   "sha256": "c76e62a576da2c79f0f13321ded1614829aa260c7fb59ad05f0b15642b9befb1",
+   "size": 5423
   },
   "lib/login.js": {
    "sha256": "dca9605cd403a1fc1de903ef46bb1df4c4803ea83c7550528ef5b66bc1130cd4",
@@ -64,11 +56,11 @@
    "size": 4651
   },
   "main.js": {
-   "sha256": "6e557d32a86b0f5251f84a6bf0afa97f5e0e78b5e5757eb6b5b57c7bfba43c6c",
-   "size": 34346
+   "sha256": "082ca466cca416754cff53ea4f1161ac3613e7dafbbe0b08a66e7adcf93ed42b",
+   "size": 34141
   },
   "package.json": {
-   "sha256": "47d6171879433802809f10b17bd4fb1b250d5fd705fb6f8015e655a9c87bea5c",
+   "sha256": "0870b2de91ff7c5ae6d8890d22ca221a5fa8c288b313adbf156ad4a8a84cac12",
    "size": 180
   },
   "preload.js": {
@@ -104,8 +96,8 @@
    "size": 12839
   },
   "ui/ui.js": {
-   "sha256": "8d85aed7603f79b519889e0ed76125d0197f6e368901d862dcdfda467ca77445",
-   "size": 42030
+   "sha256": "fd716e93a3313cabd508fe77331d4abb81d1e2cdcb160fc9e0c7a75040b35464",
+   "size": 41164
   }
  }
 }
