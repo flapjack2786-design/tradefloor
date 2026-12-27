@@ -42,3 +42,5 @@ kbd{font:600 12.5px Anybody;background:var(--g4);padding:3px 8px;border-radius:7
 body.calm *,body.calm *::before,body.calm *::after{animation:none!important;transition:none!important}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* one job: the trade in front of you. The item trays only open when you want to change it. */
 body:not(.edit) #trays{display:none}#ftabs{align-items:baseline;gap:10px;padding:4px 2px 12px}.keep .tile{width:44px;height:44px;border-radius:11px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--win);margin-right:7px;vertical-align:1px}
+.set.tall{grid-template-columns:minmax(0,1fr);gap:12px}.set.tall .seg{flex-wrap:wrap;justify-self:start}
+.fr .swap{gap:6px;min-width:0}.fr .stack:has(.tile:nth-child(3)) .tile{width:42px;height:42px}.fr .stack:has(.tile:nth-child(3)) .tile+.tile{margin-left:-21px}.fr .swap:has(.stack:first-child .tile:nth-child(3)) .pc{font-size:18px}
