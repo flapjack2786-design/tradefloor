@@ -1,9 +1,10 @@
 {
- "version": "5.3.1",
+ "version": "6.0.0",
  "engine": 45,
  "notes": [
-  "The page now stops at Make Offer",
-  "Tidier list and Settings"
+  "See why someone would say yes",
+  "Odds learn from your real offers",
+  "Remembers what traders ask for"
  ],
  "files": {
   "assets/icon.icns": {
@@ -27,8 +28,8 @@
    "size": 6023
   },
   "lib/core.js": {
-   "sha256": "eaeac9cd11862b4e0e65a8afe5e35ffb8da3b82a422674ffb31c1b419a2b9cf9",
-   "size": 19076
+   "sha256": "01518e7b1acf267a153f1bd5997e02fee2548f26cfb8eee9c3e7e61ec01c5655",
+   "size": 20531
   },
   "lib/ext.js": {
    "sha256": "d3ca0324c735af8f2881c90da5ac0eb0ac2818646eb36374b52ec556f2647805",
@@ -55,11 +56,11 @@
    "size": 4651
   },
   "main.js": {
-   "sha256": "082ca466cca416754cff53ea4f1161ac3613e7dafbbe0b08a66e7adcf93ed42b",
-   "size": 34141
+   "sha256": "ecd86d95263c96d24a9848d185d968a059d0c75b7a4939a38ed7a1b25bcbec50",
+   "size": 37141
   },
   "package.json": {
-   "sha256": "a1844ffda30ccfc71244827cc8a092b0d0a8451c8ffdd922d1e0120828f55bc1",
+   "sha256": "5b00705bd859bd03f1259ad7db7b6fdb0c2b5830101b4a6da7163aea8075d946",
    "size": 180
   },
   "preload.js": {
@@ -87,16 +88,16 @@
    "size": 628
   },
   "ui/index.html": {
-   "sha256": "b239682dea785bbf492a87514a52080ba5e67848d954ad083592f886e87e1a05",
-   "size": 1580
+   "sha256": "860a06533a0facd52b83003b1184d9b3f6d2518a801d29791d3dd402a3fbc900",
+   "size": 1634
   },
   "ui/style.css": {
-   "sha256": "a204ed4817e5ce77c589f36c5644e9f13ec77e8d78825e125a3bcfc17fb7590f",
-   "size": 13176
+   "sha256": "ba18c678cd56d7dce7943d02540f2b4894a26e4e2b710196fc74d4a06f303b0e",
+   "size": 16504
   },
   "ui/ui.js": {
-   "sha256": "3070e8169e4989e82c1d6c7a0b3bbccd916ee1dc64d078f6f212b4d74dac35c1",
-   "size": 41169
+   "sha256": "b10331c0cef76c26c8524a3ba717b96ecf869dc449e5b302a61f0f6e65d4c903",
+   "size": 47822
   }
  }
 }
