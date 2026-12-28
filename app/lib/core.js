@@ -162,15 +162,21 @@
 
   /* Would the other person say yes? A rough guess from what they would gain, used only to sort offers. It is not a measured chance. */
   function appeal(db, give, get, o) {
-    o = o || {}; const e = evaluate(db, { items: get }, { items: give }), top = l => l.reduce((m, i) => i.base > (m ? m.base : -1) ? i : m, null), a = top(e.give.items), b = top(e.get.items), want = new Set(o.want || []), hit = give.find(i => want.has(i)), why = [];
-    let s = 0; if (hit) { s += 2.6; why.push((o.src === 'sent' ? 'They already asked for your ' : 'They want your ') + db.items[hit].name); }
-    if (get.length > give.length) { s += 1.6; why.push('They turn ' + get.length + ' items into ' + (give.length === 1 ? '1 bigger one' : give.length)); } else if (get.length < give.length) s -= 1.8;
-    const t = o.tags || []; if (t.includes('upgrade') && get.length > give.length || t.includes('downgrade') && get.length < give.length) s += 1.6; else if (t.includes('any')) s += .5;
-    if (a && b && a.demand >= 0 && b.demand >= 0) { const d = b.demand - a.demand; s += Math.max(-2, Math.min(2, d)) * .8; if (d > 0) why.push('Your item has better demand'); }
-    s += Math.max(-1.5, Math.min(1.5, e.rapPct / 8)); if (e.rapPct >= 3) why.push('They gain RAP'); s -= Math.max(0, -e.pct) * .22;
-    if (o.src === 'sent' || o.src === 'ad') s += .9;
-    return { s, odds: 1 / (1 + Math.exp(2.4 - s)), why };
+    o = o || {}; const e = evaluate(db, { items: get }, { items: give }), top = l => l.reduce((m, i) => i.base > (m ? m.base : -1) ? i : m, null), a = top(e.give.items), b = top(e.get.items), want = new Set(o.want || []), hit = give.find(i => want.has(i)), why = [], parts = [], t = o.tags || [];
+    const add = (k, v, text, say) => { if (Math.abs(v) >= .05) parts.push({ k, v, text }); if (say) why.push(say); };
+    add('want', hit ? 2.6 : 0, hit ? 'Asked for your ' + db.items[hit].name : '', hit ? (o.src === 'sent' ? 'They already asked for your ' : 'They want your ') + db.items[hit].name : '');
+    if (get.length > give.length) add('shape', 1.6, get.length + ' items into ' + give.length, 'They turn ' + get.length + ' items into ' + (give.length === 1 ? '1 bigger one' : give.length)); else if (get.length < give.length) add('shape', -1.8, 'They get smaller items');
+    if (t.includes('upgrade') && get.length > give.length || t.includes('downgrade') && get.length < give.length) add('tag', 1.6, 'Fits what their ad asks for'); else if (t.includes('any')) add('tag', .5, 'Open to any offer');
+    if (a && b && a.demand >= 0 && b.demand >= 0) { const d = b.demand - a.demand; add('demand', Math.max(-2, Math.min(2, d)) * .8, d > 0 ? 'Your item has better demand' : 'Your item has less demand', d > 0 ? 'Your item has better demand' : ''); }
+    add('rap', Math.max(-1.5, Math.min(1.5, e.rapPct / 8)), e.rapPct >= 0 ? 'They gain RAP' : 'They lose RAP', e.rapPct >= 3 ? 'They gain RAP' : ''); add('ask', -Math.max(0, -e.pct) * .22, 'They give up ' + Math.max(0, -e.pct).toFixed(1) + '% value');
+    if (o.src === 'sent' || o.src === 'ad') add('live', .9, o.src === 'sent' ? 'They sent you a trade' : 'They are posting ads');
+    const s = parts.reduce((x, p) => x + p.v, 0), key = learnKey(give, get, e.get.value ? (e.give.value - e.get.value) / e.get.value * 100 : 0), odds = learned(1 / (1 + Math.exp(2.4 - s)), key, o.learn);
+    return { s, odds, why, parts, key };
   }
+  /* What your own sent offers say. Offers are grouped by shape and size of win; the more you send, the more your real results replace the guess. */
+  const learnKey = (give, get, pct) => (get.length > give.length ? 'split' : get.length < give.length ? 'up' : 'even') + (pct < 4 ? 'S' : pct < 9 ? 'M' : 'L');
+  const learned = (guess, key, L) => { const r = L && L[key]; return r && r.n ? (guess * 8 + r.y) / (8 + r.n) : guess; };
+  function learn(log) { const L = {}; for (const x of log) { if (x.state === 'waiting') continue; const r = L[x.key] || (L[x.key] = { y: 0, n: 0 }); r.n++; r.y += x.state === 'yes' ? 1 : x.state === 'counter' ? .5 : 0; } return L; }
   /* The most profitable offer worth sending this person: always a win for you, never projected, ranked by profit times how likely they are to want it. */
   function plan(db, mine, theirs, o) {
     const c = { ...DEFAULTS, ...o.cfg }, lo = Math.max(1, c.winPct), hi = Math.max(lo + 7, 10), good = i => !i.proj && i.trend !== 0 && i.demand !== 0;
@@ -221,5 +227,5 @@
       if (s >= 0) r.push([s, -i.base, i]); }
     return r.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, limit || 20).map(x => x[2]);
   }
-  return { MAX_SIDE, FEE, DEMAND, TREND, TAGS, DEFAULTS, parseItems, resolveId, worth, side, evaluate, pool, buildIndex, combos, findGive, findGet, parseAd, matchAd, appeal, plan, normTrade, ledgerStats, oneSided, counts, valueChanges, search, pct };
+  return { MAX_SIDE, FEE, DEMAND, TREND, TAGS, DEFAULTS, parseItems, resolveId, worth, side, evaluate, pool, buildIndex, combos, findGive, findGet, parseAd, matchAd, appeal, plan, learn, learnKey, learned, normTrade, ledgerStats, oneSided, counts, valueChanges, search, pct };
 });
