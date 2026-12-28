@@ -18,7 +18,7 @@ const alive = () => win && !win.isDestroyed(), paneAlive = () => pane && pane.we
 const every = (ms, f) => setInterval(() => { if (!quitting && alive()) try { f(); } catch (e) { report('Timer', e); } }, ms);
 let login, win, pane, paneOn = false, store, api, rbx, db = { items: {}, alias: {} }, me = null, quitting = false, pick = null;
 const S = { itemsAt: 0, adsAt: 0, inv: null, trades: {}, ads: new Map(), hits: [], adStats: { seen: 0, last: 0 }, moves: new Map(), leads: [], looked: new Map(), checked: 0, on: {} };
-const DEF = { ...Core.DEFAULTS, radar: true, notify: true, notifyTrades: true, notifyAds: true, useExts: true, chromeProfile: '', adMinPct: 3, adMinValue: 0, username: '', userId: null, effects: 'full', updateRepo: 'flapjack2786-design/tradefloor', autoUpdate: true, hotkey: 'CommandOrControl+Shift+Y' };
+const DEF = { ...Core.DEFAULTS, radar: true, notify: true, notifyTrades: true, notifyAds: true, useExts: true, zoom: 1, chromeProfile: '', adMinPct: 3, adMinValue: 0, username: '', userId: null, effects: 'full', updateRepo: 'flapjack2786-design/tradefloor', autoUpdate: true, hotkey: 'CommandOrControl+Shift+Y' };
 const cfg = () => { const s = store.get('settings', {}); return { ...DEF, ...s, demandAdj: { ...DEF.demandAdj, ...s.demandAdj }, trendAdj: { ...DEF.trendAdj, ...s.trendAdj }, ranges: { ...DEF.ranges, ...s.ranges } }; };
 const emit = (ch, d) => { try { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('ev', ch, d); } catch {} };
 const myId = () => me?.id || cfg().userId || null;
@@ -72,7 +72,7 @@ async function loadTrades(type, cursor) {
     try { list.push(await detail(row, type)); } catch (e) { if (e.status === 401) throw e; list.push({ id: row.id, created: row.created, status: row.status, partner: { id: row.user?.id, name: row.user?.name || 'Unknown', display: row.user?.displayName || 'Unknown' }, error: e.message, give: { items: [], robux: 0 }, get: { items: [], robux: 0 } }); }
     emit('trades', { type, list: [...list], loading: true });
   }
-  S.trades[type] = { list, next: r.nextPageCursor || null, at: Date.now() }; if (type === 'Completed') record(list);
+  S.trades[type] = { list, next: r.nextPageCursor || null, at: Date.now() }; if (type === 'Completed') record(list); if (type === 'Outbound') logSent(list);
   emit('trades', { type, ...S.trades[type], loading: false }); return S.trades[type];
 }
 function record(list) {
@@ -108,7 +108,7 @@ async function pollAds() {
   if (!cfg().radar || !S.itemsAt) return; const raw = (await api.ads()).map(Core.parseAd), first = !S.ads.size, fresh = raw.filter(a => !S.ads.has(a.id));
   for (const a of raw) S.ads.set(a.id, a); const old = Date.now() - 45 * 60000; for (const [k, a] of S.ads) if (a.ts < old) S.ads.delete(k);
   S.adStats = { seen: S.ads.size, last: Date.now() }; const hits = matchAll(fresh); S.hits = hits.concat(S.hits).filter(h => h.ad.ts >= old).sort((a, b) => b.ad.ts - a.ad.ts).slice(0, 600);
-  addLeads(fresh.map(a => ({ uid: a.uid, name: a.name, want: a.want.items, tags: a.want.tags, src: 'ad', at: a.ts }))); emit('ads', { hits: S.hits, act: active(), ...S.adStats });
+  remember(fresh); addLeads(fresh.map(a => ({ uid: a.uid, name: a.name, want: a.want.items, tags: a.want.tags, src: 'ad', at: a.ts }))); emit('ads', { hits: S.hits, act: active(), ...S.adStats });
   if (!first && cfg().notifyAds) { const c = cfg(), g = hits.filter(h => (h.kind === 'exact' && h.ev.adjPct >= c.adMinPct && h.ev.verdict === 'win' && h.ev.get.value >= c.adMinValue) && !alerted.has(h.ad.uid + ':' + h.ad.offer.items)).sort((a, b) => b.ev.adjPct - a.ev.adjPct);
     for (const h of g) alerted.add(h.ad.uid + ':' + h.ad.offer.items);
     if (g.length) { const h = g[0]; notify(h.ad.name + ' wants your item', '+' + fmt(h.ev.diff) + ' for you' + (g.length > 1 ? ', and ' + (g.length - 1) + ' more matches' : ''), { view: 'radar', id: h.ad.id }); } }
@@ -120,8 +120,23 @@ const HOUR = 36e5, done = () => { const d = store.get('done', {}), now = Date.no
 const setDone = uid => { const d = done(); d[uid] = Date.now(); store.set('done', d); S.moves.delete(+uid); emit('done', d); sendMoves(); };
 const sendMoves = () => emit('moves', { list: [...S.moves.values()], checked: S.checked });
 /* People who already sent you something first, then people posting ads now, then recent owners. */
+/* What each trader has asked for while the app was open. Remembered between runs, so an owner who wanted your item last week is still a good lead. */
+const wishes = () => store.get('wishes', {});
+function remember(ads) { const w = wishes(); for (const a of ads) if (a.uid && a.want.items.length) { const x = w[a.uid] ||= { i: {}, at: 0 }; for (const i of a.want.items) x.i[i] = (x.i[i] || 0) + 1; x.at = a.ts; const k = Object.keys(x.i); if (k.length > 12) for (const i of k.sort((p, q) => x.i[p] - x.i[q]).slice(0, k.length - 12)) delete x.i[i]; } const K = Object.keys(w); if (K.length > 3000) for (const k of K.sort((p, q) => w[p].at - w[q].at).slice(0, K.length - 2500)) delete w[k]; store.set('wishes', w); }
+const wantsOf = x => [...new Set([...(x.want || []), ...Object.keys(wishes()[x.uid]?.i || {})])];
+/* Every offer you send, and how it ended. This is what the odds learn from. */
+const sentLog = () => store.get('sentLog', []), brain = () => { const l = sentLog(); return { learn: Core.learn(l), log: l.slice(-300) }; };
+function logSent(list) {
+  const l = sentLog(), have = new Set(l.map(x => x.id)); let n = 0; for (const t of list) { if (t.error || have.has(t.id) || !t.give.items.length || !t.get.items.length) continue; const g = t.give.items.map(i => i.id), r = t.get.items.map(i => i.id); if (![...g, ...r].every(i => db.items[i])) continue; const e = Core.evaluate(db, t.give, t.get, cfg()); l.push({ id: t.id, uid: t.partner.id, name: t.partner.name, give: g, get: r, gain: e.diff, pct: e.pct, key: Core.learnKey(g, r, e.pct), at: Date.parse(t.created) || Date.now(), state: 'waiting' }); n++; }
+  if (n) { store.set('sentLog', l.slice(-600)); emit('brain', brain()); }
+}
+async function outcomes() {
+  if (!me) return; const l = sentLog(), wait = new Map(l.filter(x => x.state === 'waiting').map(x => [x.id, x])); if (!wait.size) return; let n = 0;
+  for (const type of ['Completed', 'Inactive']) for (const r of (await api.trades(type)).data || []) { const x = wait.get(r.id); if (!x) continue; x.state = type === 'Completed' ? 'yes' : /counter/i.test(r.status || '') ? 'counter' : 'no'; x.ended = Date.now(); n++; }
+  if (n) { store.set('sentLog', l); emit('brain', brain()); recheck(); }
+}
 const FIRST = { sent: 0, ad: 1, owner: 2 };
-function addLeads(l) { const have = new Set(S.leads.map(x => x.uid)); S.leads = l.filter(x => x.uid && x.uid !== myId() && (x.src === 'sent' || !have.has(x.uid))).concat(S.leads).sort((a, b) => FIRST[a.src] - FIRST[b.src] || (b.at || 0) - (a.at || 0)).slice(0, 400); }
+function addLeads(l) { const have = new Set(S.leads.map(x => x.uid)); const own = new Set((S.inv?.copies || []).map(c => c.id)); for (const x of l) x.hot = x.src !== 'sent' && wantsOf(x).some(i => own.has(i)) ? 1 : 0; S.leads = l.filter(x => x.uid && x.uid !== myId() && (x.src === 'sent' || !have.has(x.uid))).concat(S.leads).sort((a, b) => FIRST[a.src] - FIRST[b.src] || (b.hot || 0) - (a.hot || 0) || (b.at || 0) - (a.at || 0)).slice(0, 400); }
 const mineIndex = () => { if (!S.index) S.index = Core.buildIndex(Core.pool(db, S.inv.copies, locked())); return S.index; };
 /* Values or your items changed, so throw out every suggestion that no longer holds up. */
 function recheck() {
@@ -146,10 +161,10 @@ async function hunt() {
   if (!S.inv || !S.itemsAt || !mineIndex().singles.length) return; const bad = api.health['api.rolimons.com']; if (bad && !bad.ok && Date.now() - bad.at < 60000) return;
   const d = done(); let x; const key = x => x.src === 'sent' ? 's' + x.uid : x.uid; while ((x = S.leads.shift())) if ((!d[x.uid] || x.src === 'sent') && !(Date.now() - (S.looked.get(key(x)) || 0) < 2 * HOUR)) break; if (!x) return ownerLeads();
   S.looked.set(key(x), Date.now()); if (S.looked.size > 6000) S.looked.delete(S.looked.keys().next().value);
-  let inv; try { inv = await loadInventory(x.uid, false); } catch { return; } S.checked++;
-  const p = Core.plan(db, S.inv.copies, inv.copies, { ...x, cfg: cfg(), locked: locked(), index: mineIndex() }); if (!p) return sendMoves();
+  let inv; try { inv = await loadInventory(x.uid, false); } catch { return; } S.checked++; x.want = wantsOf(x);
+  const p = Core.plan(db, S.inv.copies, inv.copies, { ...x, learn: Core.learn(sentLog()), cfg: cfg(), locked: locked(), index: mineIndex() }); emit('scan', { name: x.name, hit: !!p, at: Date.now() }); if (!p) return sendMoves();
   if (me && (await api.canTrade(x.uid).catch(() => null))?.canTrade === false) return sendMoves();
-  S.moves.set(x.uid, { uid: x.uid, name: x.name, src: x.src, at: x.at, found: Date.now(), ...p });
+  S.moves.set(x.uid, { uid: x.uid, name: x.name, src: x.src, at: x.at, want: x.want.slice(0, 12), tags: x.tags || [], found: Date.now(), ...p });
   if (S.moves.size > 80) S.moves.delete([...S.moves.values()].sort((a, b) => a.rate - b.rate)[0].uid); sendMoves();
 }
 /* Someone who sent you a bad offer still wants your item. Work out a version that pays you. */
@@ -226,7 +241,7 @@ let awayAt = 0;
 const idleSwap = () => { const away = !win.isFocused(); awayAt = away ? awayAt || Date.now() : 0; if (upd.state === 'ready' && cfg().autoUpdate && !paneOn && away && Date.now() - awayAt > 60000) applyUpdate(true, win.isMinimized()); };
 
 /* ---------- schedule ---------- */
-const jobs = { items: [loadItems, 180000], ads: [pollAds, 30000], trades: [pollTrades, 30000], out: [async () => { if (me) { await loadTrades('Outbound'); checkOutbound(); } }, 600000], done: [async () => { if (me) await loadTrades('Completed'); }, 240000], inv: [async () => { if (myId() && S.itemsAt) await loadInventory(myId(), true); }, 900000], hunt: [hunt, 2500], online: [pollOnline, 25000] }, busy = {};
+const jobs = { items: [loadItems, 180000], ads: [pollAds, 30000], trades: [pollTrades, 30000], out: [async () => { if (me) { await loadTrades('Outbound'); checkOutbound(); } }, 600000], done: [async () => { if (me) await loadTrades('Completed'); }, 240000], inv: [async () => { if (myId() && S.itemsAt) await loadInventory(myId(), true); }, 900000], hunt: [hunt, 1600], ends: [outcomes, 180000], online: [pollOnline, 25000] }, busy = {};
 async function run(n) { if (busy[n]) return busy[n]; return busy[n] = jobs[n][0]().then(() => emit('health', api.health), e => { emit('health', api.health); if (e.status === 401 && me) { me = null; emit('me', null); askLogin(); } }).finally(() => { delete busy[n]; }); }
 let asked = false;
 function askLogin() { if (asked || me) return; asked = true; openPane('https://www.roblox.com/login'); emit('toast', 'Roblox signed you out. Log in once and you are set again.'); }
@@ -241,8 +256,8 @@ async function start() {
 /* ---------- what the screen may ask for ---------- */
 let booted = false;
 const handlers = {
-  boot: () => (booted || (booted = true, Boot?.loaded()), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, act: active(), ...S.adStats }, on: S.on, exts: extAt, moves: { list: [...S.moves.values()], checked: S.checked }, done: done(), locked: locked(), ledger: store.get('ledger', []), thumbs: Object.fromEntries(Object.entries(store.get('pics', {})).map(([k, v]) => [k, v[0]])), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null), problems }),
-  settings: p => { if (p.updateRepo && !Up.REPO.test(p.updateRepo)) delete p.updateRepo; const s = { ...store.get('settings', {}), ...p }; store.set('settings', s); if ('hotkey' in p) hotkey(); if ('radar' in p && p.radar) run('ads'); rematch(); recheck(); if ('winPct' in p) { S.looked.clear(); addLeads([...S.ads.values()].map(a => ({ uid: a.uid, name: a.name, want: a.want.items, tags: a.want.tags, src: 'ad', at: a.ts }))); inboundLeads(S.trades.Inbound?.list || []); } emit('settings', cfg()); return cfg(); },
+  boot: () => (booted || (booted = true, Boot?.loaded()), { ...pub(), me, settings: cfg(), inv: S.inv, trades: S.trades, ads: { hits: S.hits, act: active(), ...S.adStats }, on: S.on, exts: extAt, brain: brain(), moves: { list: [...S.moves.values()], checked: S.checked }, done: done(), locked: locked(), ledger: store.get('ledger', []), thumbs: Object.fromEntries(Object.entries(store.get('pics', {})).map(([k, v]) => [k, v[0]])), health: api.health, platform: process.platform, version: VERSION, update: upd, news: store.get('news', null), problems }),
+  settings: p => { if (p.updateRepo && !Up.REPO.test(p.updateRepo)) delete p.updateRepo; const s = { ...store.get('settings', {}), ...p }; store.set('settings', s); if ('hotkey' in p) hotkey(); if ('zoom' in p) win.webContents.setZoomFactor([1, 1.15, 1.3].includes(p.zoom) ? p.zoom : 1); if ('radar' in p && p.radar) run('ads'); rematch(); recheck(); if ('winPct' in p) { S.looked.clear(); addLeads([...S.ads.values()].map(a => ({ uid: a.uid, name: a.name, want: a.want.items, tags: a.want.tags, src: 'ad', at: a.ts }))); inboundLeads(S.trades.Inbound?.list || []); } emit('settings', cfg()); return cfg(); },
   locked: l => { store.set('locked', l); rematch(); recheck(); return l; }, skip: uid => setDone(uid),
   /* After you close Roblox: did an offer to this person really go out? */
   sent: async uid => { if (!me) return false; const r = await api.trades('Outbound'), ok = (r.data || []).some(t => +t.user?.id === +uid && Date.now() - Date.parse(t.created) < 20 * 60000); if (ok) setDone(uid); return ok; },
@@ -251,7 +266,7 @@ const handlers = {
   trades: ({ type, more }) => loadTrades(type, more ? S.trades[type]?.next : null), refresh: async () => { await run('items'); await Promise.all(['inv', 'ads', 'trades'].map(run)); return true; },
   exts: () => loadExts(),
   thumbs, pane: ({ url, pick }) => openPane(url, pick), paneClose: closePane, paneBack: () => { if (paneAlive()) pane.webContents.navigationHistory.goBack(); }, paneReload: () => { if (paneAlive()) pane.webContents.reload(); },
-  paneBounds: b => { if (paneAlive() && paneOn) pane.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); },
+  paneBounds: b => { const z = win.webContents.getZoomFactor(); b = { x: b.x * z, y: b.y * z, width: b.width * z, height: b.height * z }; if (paneAlive() && paneOn) pane.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); },
   signin: () => openPane('https://www.roblox.com/login'), signout: async () => { closePane(); await rbx.clearStorageData(); login.drop(); me = null; S.trades = {}; seenIn = null; emit('me', null); emit('trades', { type: 'Inbound', list: [] }); return true; },
   problem: p => { report('Screen: ' + String(p?.where || '').slice(0, 80), String(p?.text || '').slice(0, 1200)); }, clearProblems: () => { problems.length = 0; store.set('problems', []); return []; },
   updCheck: () => checkUpdate(true), updApply: () => applyUpdate(false), updRepo: r => { r = String(r).trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''); if (r && !Up.REPO.test(r)) throw new Error('Type it like yourname/tradefloor.'); handlers.settings({ updateRepo: r }); return checkUpdate(true); }, newsSeen: () => { store.set('news', null); },
@@ -277,6 +292,6 @@ app.whenReady().then(async () => {
   win.once('ready-to-show', () => process.argv.includes('--small') ? win.minimize() : process.argv.includes('--quiet') ? win.showInactive() : win.show()); win.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') Boot?.fail('Window crashed: ' + d.reason); });
   { const was = store.get('ran', null); if (was && Up.newer(VERSION, was)) { let notes = []; try { notes = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8')).notes || []; } catch {} store.set('news', { version: VERSION, notes: notes.slice(0, 6).map(String) }); } store.set('ran', VERSION); } win.on('close', e => { if (!win.isMinimized() || win.getNormalBounds().width > 400) store.set('window', win.getNormalBounds()); if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   win.webContents.on('will-navigate', e => e.preventDefault()); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.loadFile(path.join(__dirname, 'ui', 'index.html')); hotkey(); watchSends(); loadExts(); start();
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor([1, 1.15, 1.3].includes(cfg().zoom) ? cfg().zoom : 1)); win.loadFile(path.join(__dirname, 'ui', 'index.html')); hotkey(); watchSends(); loadExts(); start();
   if (globalThis.__tfTest) globalThis.__tfTest({ sentNow, win, run, S, handlers, store, getPane: () => pane, rbx, checkUpdate, applyUpdate, VERSION, getDb: () => db });
 });
